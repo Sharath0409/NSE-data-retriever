@@ -23,12 +23,132 @@ from services.session_manager import SessionManager
 from services.data_presenter import prepare_output_frame
 
 
-st.set_page_config(page_title=APP_TITLE, page_icon="📈", layout="wide")
+st.set_page_config(
+    page_title=APP_TITLE,
+    page_icon="📈",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 st.markdown(
     """
     <style>
-    .block-container {padding-top: 1.5rem; padding-bottom: 2rem;}
-    [data-testid="stMetric"] {border: 1px solid rgba(128,128,128,.25); border-radius: 8px; padding: 10px;}
+    :root {
+        --brand-blue: #2563EB;
+        --brand-navy: #172033;
+        --brand-mint: #DCFCE7;
+        --surface-border: #E3E8F1;
+    }
+    .stApp {
+        background: linear-gradient(180deg, #F8FAFE 0%, #F3F6FB 100%);
+    }
+    .block-container {
+        padding-top: 1.25rem;
+        padding-bottom: 3rem;
+        max-width: 1180px;
+    }
+    [data-testid="stSidebar"] {
+        background: #FFFFFF;
+        border-right: 1px solid var(--surface-border);
+    }
+    [data-testid="stSidebar"] [role="radiogroup"] label {
+        border-radius: 10px;
+        padding: 6px 8px;
+        margin-bottom: 2px;
+    }
+    [data-testid="stSidebar"] [role="radiogroup"] label:hover {
+        background: #EFF6FF;
+    }
+    [data-testid="stMetric"] {
+        background: #FFFFFF;
+        border: 1px solid var(--surface-border);
+        border-radius: 14px;
+        padding: 16px;
+        box-shadow: 0 6px 18px rgba(23, 32, 51, 0.055);
+    }
+    [data-testid="stMetricLabel"] {
+        color: #64748B;
+        font-weight: 600;
+    }
+    [data-testid="stMetricValue"] {
+        color: var(--brand-navy);
+    }
+    .stButton > button {
+        border-radius: 10px;
+        border: 1px solid var(--surface-border);
+        min-height: 42px;
+        font-weight: 600;
+        box-shadow: 0 2px 6px rgba(23, 32, 51, 0.04);
+    }
+    .stButton > button[kind="primary"] {
+        border: none;
+        background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+        color: #FFFFFF;
+    }
+    .stTextInput input,
+    .stSelectbox div[data-baseweb="select"] > div,
+    .stDateInput input {
+        border-radius: 10px !important;
+    }
+    [data-testid="stDataFrame"] {
+        border: 1px solid var(--surface-border);
+        border-radius: 12px;
+        overflow: hidden;
+        background: #FFFFFF;
+    }
+    [data-testid="stExpander"] {
+        border: 1px solid var(--surface-border) !important;
+        border-radius: 12px;
+        background: #FFFFFF;
+    }
+    div[data-testid="stAlert"] {
+        border-radius: 12px;
+    }
+    .market-hero {
+        margin: 0 0 1.25rem 0;
+        padding: 1.35rem 1.5rem;
+        border: 1px solid #DDE7F8;
+        border-radius: 18px;
+        background:
+            radial-gradient(circle at 92% 20%, rgba(37,99,235,.12), transparent 24%),
+            linear-gradient(135deg, #FFFFFF 0%, #EFF6FF 100%);
+        box-shadow: 0 10px 30px rgba(37,99,235,.07);
+    }
+    .market-hero h1 {
+        margin: 0;
+        color: var(--brand-navy);
+        font-size: 2rem;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+    }
+    .market-hero p {
+        margin: 0.55rem 0 0 0;
+        color: #64748B;
+        max-width: 760px;
+    }
+    .sidebar-brand {
+        padding: 0.2rem 0.15rem 0.85rem 0.15rem;
+        border-bottom: 1px solid var(--surface-border);
+        margin-bottom: 0.65rem;
+    }
+    .sidebar-brand strong {
+        color: var(--brand-navy);
+        font-size: 1.05rem;
+    }
+    .sidebar-brand span {
+        display: block;
+        color: #64748B;
+        font-size: 0.78rem;
+        margin-top: 0.2rem;
+    }
+    .status-pill {
+        display: inline-block;
+        border-radius: 999px;
+        padding: 0.28rem 0.65rem;
+        background: var(--brand-mint);
+        color: #166534;
+        font-size: 0.78rem;
+        font-weight: 700;
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -145,58 +265,56 @@ def request_signature(parts: tuple) -> tuple:
 
 
 def render_category_page(category: str) -> None:
-    st.subheader(category)
-    st.caption(
-        "Every retrieve, filter change, or Refresh action sends a fresh HTTP request "
-        "to the official exchange. No cached or static datasets are used."
-    )
+    st.markdown(f"### {category}")
+    st.caption("Live official-exchange retrieval • No cached or static market datasets")
 
-    col_ex, col_mode, col_q = st.columns([1, 1.4, 2])
-    exchange = col_ex.selectbox("Exchange", ["NSE", "BSE"], key=f"{category}_ex")
-    search_label = col_mode.selectbox("Search by", list(SEARCH_MODE_OPTIONS.keys()), key=f"{category}_mode")
-    search_mode = SEARCH_MODE_OPTIONS[search_label]
-    placeholder = "Example: GAIL, RELIANCE, INFOSYS, INE129A01019" if exchange == "NSE" else "Example: 532155, GAIL, Reliance Industries, INE129A01019"
-    query = col_q.text_input("Company / Symbol / Code / ISIN", placeholder=placeholder, key=f"{category}_q")
+    with st.container(border=True):
+        col_ex, col_mode, col_q = st.columns([1, 1.4, 2])
+        exchange = col_ex.selectbox("Exchange", ["NSE", "BSE"], key=f"{category}_ex")
+        search_label = col_mode.selectbox("Search by", list(SEARCH_MODE_OPTIONS.keys()), key=f"{category}_mode")
+        search_mode = SEARCH_MODE_OPTIONS[search_label]
+        placeholder = "Example: GAIL, RELIANCE, INFOSYS, INE129A01019" if exchange == "NSE" else "Example: 532155, GAIL, Reliance Industries, INE129A01019"
+        query = col_q.text_input("Company / Symbol / Code / ISIN", placeholder=placeholder, key=f"{category}_q")
 
-    from_date = None
-    to_date = None
-    trading_date = None
-    announcement_type = ""
-    financial_period = "Quarterly"
-    financial_source = "integrated"
+        from_date = None
+        to_date = None
+        trading_date = None
+        announcement_type = ""
+        financial_period = "Quarterly"
+        financial_source = "integrated"
 
-    if category in {"Corporate Actions", "Company Announcements", "Board Meetings"}:
-        d1, d2 = st.columns(2)
-        use_dates = d1.checkbox("Filter by date range", value=False, key=f"{category}_use_dates")
-        if use_dates:
-            default_from = date.today() - timedelta(days=90)
-            from_date = d1.date_input("From date", value=default_from, key=f"{category}_from")
-            to_date = d2.date_input("To date", value=date.today(), key=f"{category}_to")
+        if category in {"Corporate Actions", "Company Announcements", "Board Meetings"}:
+            d1, d2 = st.columns(2)
+            use_dates = d1.checkbox("Filter by date range", value=False, key=f"{category}_use_dates")
+            if use_dates:
+                default_from = date.today() - timedelta(days=90)
+                from_date = d1.date_input("From date", value=default_from, key=f"{category}_from")
+                to_date = d2.date_input("To date", value=date.today(), key=f"{category}_to")
 
-    if category == "Company Announcements":
-        sel_type = st.selectbox("Announcement type filter", ANNOUNCEMENT_TYPE_PRESETS, key=f"{category}_ann_type")
-        if sel_type == "Custom...":
-            announcement_type = st.text_input("Custom announcement type keyword", key=f"{category}_ann_custom")
-        elif sel_type != "All":
-            announcement_type = sel_type
+        if category == "Company Announcements":
+            sel_type = st.selectbox("Announcement type filter", ANNOUNCEMENT_TYPE_PRESETS, key=f"{category}_ann_type")
+            if sel_type == "Custom...":
+                announcement_type = st.text_input("Custom announcement type keyword", key=f"{category}_ann_custom")
+            elif sel_type != "All":
+                announcement_type = sel_type
 
-    if category == "Financial Results" and exchange == "NSE":
-        f1, f2 = st.columns(2)
-        src_choice = f1.selectbox(
-            "NSE filings source",
-            ["Integrated Filings (Latest)", "Legacy Periodic Filings (pre-Feb 2025)"],
-            key=f"{category}_fin_src",
-        )
-        financial_source = "integrated" if src_choice.startswith("Integrated") else "legacy"
-        if financial_source == "legacy":
-            financial_period = f2.selectbox("Period", ["Quarterly", "Annual", "Half-Yearly"], key=f"{category}_fin_period")
+        if category == "Financial Results" and exchange == "NSE":
+            f1, f2 = st.columns(2)
+            src_choice = f1.selectbox(
+                "NSE filings source",
+                ["Integrated Filings (Latest)", "Legacy Periodic Filings (pre-Feb 2025)"],
+                key=f"{category}_fin_src",
+            )
+            financial_source = "integrated" if src_choice.startswith("Integrated") else "legacy"
+            if financial_source == "legacy":
+                financial_period = f2.selectbox("Period", ["Quarterly", "Annual", "Half-Yearly"], key=f"{category}_fin_period")
 
-    if category == "Bhavcopy":
-        trading_date = st.date_input("Trading date", value=date.today(), key=f"{category}_tdate")
+        if category == "Bhavcopy":
+            trading_date = st.date_input("Trading date", value=date.today(), key=f"{category}_tdate")
 
-    b1, b2, _ = st.columns([1.2, 1, 3])
-    retrieve_clicked = b1.button("Retrieve live data", type="primary", width="stretch", key=f"{category}_go")
-    refresh_clicked = b2.button("Refresh", width="stretch", key=f"{category}_refresh")
+        b1, b2, _ = st.columns([1.2, 1, 3])
+        retrieve_clicked = b1.button("Retrieve live data", type="primary", width="stretch", key=f"{category}_go")
+        refresh_clicked = b2.button("Refresh", width="stretch", key=f"{category}_refresh")
 
     slot_key = f"live_{category}"
     sig_key = f"sig_{category}"
@@ -234,8 +352,18 @@ def render_category_page(category: str) -> None:
         render_retrieval_result(session.retrievals[slot_key])
 
 
-st.title(APP_TITLE)
-st.caption("Official public exchange resources only. Live request-time retrieval. No broker access, API keys, cache, or persistent stock-data storage.")
+st.markdown(
+    f"""
+    <section class="market-hero">
+        <h1>{APP_TITLE}</h1>
+        <p>
+            Official public exchange resources <span class="status-pill">LIVE</span>
+            <br>No broker access, API keys, cached market data, or permanent stock-data storage.
+        </p>
+    </section>
+    """,
+    unsafe_allow_html=True,
+)
 
 sections = [
     "Dashboard",
@@ -254,23 +382,38 @@ sections = [
     "Data Source Status",
     "About",
 ]
+st.sidebar.markdown(
+    """
+    <div class="sidebar-brand">
+        <strong>Market Data Explorer</strong>
+        <span>NSE &amp; BSE public sources</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 section = st.sidebar.radio("Navigation", sections)
 
 if section == "Dashboard":
-    st.subheader("Live exchange connectivity")
-    col1, col2 = st.columns(2)
-    if col1.button("Check NSE connectivity", width="stretch"):
-        col1.json(nse.check_connectivity())
-    if col2.button("Check BSE connectivity", width="stretch"):
-        col2.json(bse.check_connectivity())
+    st.markdown("### Live exchange connectivity")
+    col1, col2 = st.columns(2, gap="large")
+    with col1:
+        with st.container(border=True):
+            st.markdown("#### NSE")
+            st.caption("National Stock Exchange of India")
+            if st.button("Check NSE connectivity", width="stretch", key="dashboard_nse"):
+                st.json(nse.check_connectivity())
+    with col2:
+        with st.container(border=True):
+            st.markdown("#### BSE")
+            st.caption("BSE Limited")
+            if st.button("Check BSE connectivity", width="stretch", key="dashboard_bse"):
+                st.json(bse.check_connectivity())
 
-    st.subheader("Supported data categories")
-    st.write(", ".join(CATEGORIES))
-    st.info(
-        "Every data query sends a live HTTPS request to official NSE/BSE public interfaces. "
-        "No cached exchange responses, preloaded datasets, or synthetic records are used."
-    )
-    st.subheader("Registered official sources")
+    st.markdown("### Supported data")
+    category_preview = "  •  ".join(CATEGORIES)
+    st.info(category_preview)
+
+    st.markdown("### Registered official sources")
     registry_rows = [
         {
             "Exchange": r.exchange,
@@ -285,16 +428,17 @@ if section == "Dashboard":
     st.dataframe(pd.DataFrame(registry_rows), width="stretch")
 
 elif section == "Company Search":
-    st.subheader("Live company and security search")
-    st.caption("Each search or Refresh sends a fresh request to the exchange securities master (no cached master is reused).")
-    col1, col2, col3 = st.columns([1, 1.4, 2])
-    exchange = col1.selectbox("Exchange", ["NSE", "BSE"], key="cs_ex")
-    search_label = col2.selectbox("Search by", list(SEARCH_MODE_OPTIONS.keys()), key="cs_mode")
-    query = col3.text_input("Search value", placeholder="Example: GAIL, RELIANCE, 532155, INE129A01019", key="cs_q")
+    st.markdown("### Live company and security search")
+    st.caption("Fresh requests go directly to the exchange securities master.")
+    with st.container(border=True):
+        col1, col2, col3 = st.columns([1, 1.4, 2])
+        exchange = col1.selectbox("Exchange", ["NSE", "BSE"], key="cs_ex")
+        search_label = col2.selectbox("Search by", list(SEARCH_MODE_OPTIONS.keys()), key="cs_mode")
+        query = col3.text_input("Search value", placeholder="Example: GAIL, RELIANCE, 532155, INE129A01019", key="cs_q")
 
-    b1, b2, _ = st.columns([1.2, 1, 3])
-    search_clicked = b1.button("Search live master", type="primary", width="stretch")
-    refresh_clicked = b2.button("Refresh", width="stretch", key="cs_refresh")
+        b1, b2, _ = st.columns([1.2, 1, 3])
+        search_clicked = b1.button("Search live master", type="primary", width="stretch")
+        refresh_clicked = b2.button("Refresh", width="stretch", key="cs_refresh")
     if search_clicked or refresh_clicked:
         result = execute_and_store(
             "company_search",
