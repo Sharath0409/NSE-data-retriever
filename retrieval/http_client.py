@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from typing import Dict, Optional
 from urllib.parse import urlparse
 
 import requests
@@ -27,9 +28,39 @@ ALLOWED_EXCHANGE_DOMAINS = frozenset({
 
 
 class RetrievalError(RuntimeError):
-    def __init__(self, message: str, status: int | None = None):
+    def __init__(self, message: str, status: Optional[int] = None):
         super().__init__(message)
         self.status = status
+
+
+def _read_bounded_content(response: requests.Response, max_bytes: int) -> bytes:
+    headers = getattr(response, "headers", None) or {}
+    content_length = headers.get("Content-Length") or headers.get("content-length")
+    if content_length and str(content_length).isdigit() and int(content_length) > max_bytes:
+        raise RetrievalError("Response exceeds the configured size limit.", response.status_code)
+
+    iter_content = getattr(response, "iter_content", None)
+    if callable(iter_content) and getattr(response, "_content", False) is False:
+        chunks = []
+        total = 0
+        for chunk in iter_content(chunk_size=65536):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > max_bytes:
+                close_fn = getattr(response, "close", None)
+                if callable(close_fn):
+                    close_fn()
+                raise RetrievalError("Response exceeds the configured size limit.", response.status_code)
+            chunks.append(chunk)
+        content = b"".join(chunks)
+        response._content = content
+        return content
+
+    content = response.content
+    if len(content) > max_bytes:
+        raise RetrievalError("Response exceeds the configured size limit.", response.status_code)
+    return content
 
 
 class HTTPClient:
@@ -38,8 +69,8 @@ class HTTPClient:
         connection_timeout: float = CONNECTION_TIMEOUT,
         read_timeout: float = READ_TIMEOUT,
         max_response_bytes: int = MAX_RESPONSE_BYTES,
-        throttle_seconds: float = 1.0,
-        session: requests.Session | None = None,
+        throttle_seconds: float = 0.5,
+        session: Optional[requests.Session] = None,
     ):
         self.connection_timeout = connection_timeout
         self.read_timeout = read_timeout
@@ -51,6 +82,8 @@ class HTTPClient:
             "User-Agent": USER_AGENT,
             "Accept": "*/*",
             "Accept-Encoding": "gzip, deflate",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
         })
 
     def validate_url(self, url: str) -> None:
@@ -60,8 +93,20 @@ class HTTPClient:
         if parsed.hostname not in ALLOWED_EXCHANGE_DOMAINS:
             raise RetrievalError("URL domain is not an allowlisted official exchange domain.")
 
-    def get(self, url: str, retries: int = 2) -> requests.Response:
+    def get(
+        self,
+        url: str,
+        retries: int = 2,
+        headers: Optional[Dict[str, str]] = None,
+    ) -> requests.Response:
         self.validate_url(url)
+        req_headers = {
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+        }
+        if headers:
+            req_headers.update(headers)
+
         attempt = 0
         while True:
             elapsed = time.monotonic() - self._last_request
@@ -74,27 +119,29 @@ class HTTPClient:
                     timeout=(self.connection_timeout, self.read_timeout),
                     stream=True,
                     allow_redirects=True,
+                    headers=req_headers,
                 )
                 if getattr(response, "url", None):
                     self.validate_url(response.url)
-                if len(response.content) > self.max_response_bytes:
-                    raise RetrievalError("Response exceeds the configured size limit.", response.status_code)
-                if response.status_code == 429:
-                    retry_after = response.headers.get("Retry-After")
-                    if attempt < retries:
-                        delay = float(retry_after) if retry_after and retry_after.isdigit() else 2 ** attempt
-                        time.sleep(delay)
-                        attempt += 1
-                        continue
-                if response.status_code in {408, 500, 502, 503} and attempt < retries:
+
+                status = response.status_code
+                if status == 429 and attempt < retries:
+                    retry_after = (getattr(response, "headers", None) or {}).get("Retry-After")
+                    delay = float(retry_after) if retry_after and str(retry_after).isdigit() else float(2 ** attempt)
+                    delay = min(delay, 10.0)
+                    time.sleep(delay)
                     attempt += 1
-                    time.sleep(2 ** attempt)
                     continue
-                if response.status_code >= 400:
+                if status in {408, 500, 502, 503, 504} and attempt < retries:
+                    attempt += 1
+                    time.sleep(min(float(2 ** attempt), 8.0))
+                    continue
+                if status >= 400:
                     raise RetrievalError(
-                        f"Official exchange request failed with HTTP {response.status_code}.",
-                        response.status_code,
+                        f"Official exchange request failed with HTTP {status}.",
+                        status,
                     )
+                _read_bounded_content(response, self.max_response_bytes)
                 return response
             except RetrievalError:
                 raise
@@ -105,5 +152,11 @@ class HTTPClient:
                 raise RetrievalError("The official exchange request timed out.") from exc
             except requests.exceptions.SSLError as exc:
                 raise RetrievalError("The official exchange TLS certificate could not be verified.") from exc
-            except requests.exceptions.ConnectionError as exc:
+            except (requests.exceptions.ConnectionError, requests.exceptions.ChunkedEncodingError) as exc:
+                if attempt < retries and isinstance(exc, requests.exceptions.ChunkedEncodingError):
+                    attempt += 1
+                    time.sleep(min(float(2 ** attempt), 4.0))
+                    continue
                 raise RetrievalError("Unable to connect to the official exchange.") from exc
+            except requests.exceptions.RequestException as exc:
+                raise RetrievalError(f"Exchange request failed: {exc}") from exc

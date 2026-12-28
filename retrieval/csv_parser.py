@@ -1,4 +1,6 @@
-from io import BytesIO, StringIO
+from __future__ import annotations
+
+from io import StringIO
 
 import pandas as pd
 
