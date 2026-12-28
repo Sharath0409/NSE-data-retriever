@@ -9,13 +9,7 @@ def normalize_nse_block_deals(payload: dict) -> pd.DataFrame:
     data = payload.get("data", []) if isinstance(payload, dict) else []
     frame = pd.DataFrame(data if isinstance(data, list) else [])
     if frame.empty:
-        frame = pd.DataFrame([{
-            "exchange": "NSE",
-            "deal_type": "Block",
-            "trade_date": "",
-            "status": "No block-deal records currently returned",
-            "source_url": "https://www.nseindia.com/market-data/block-deals",
-        }])
+        return pd.DataFrame()
     else:
         frame["exchange"] = "NSE"
         frame["source_url"] = "https://www.nseindia.com/market-data/block-deals"

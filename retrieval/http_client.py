@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 
@@ -24,6 +24,8 @@ ALLOWED_EXCHANGE_DOMAINS = frozenset({
     "www.bseindia.com",
     "api.bseindia.com",
 })
+
+MAX_REDIRECTS = 3
 
 
 class RetrievalError(RuntimeError):
@@ -60,9 +62,33 @@ class HTTPClient:
         if parsed.hostname not in ALLOWED_EXCHANGE_DOMAINS:
             raise RetrievalError("URL domain is not an allowlisted official exchange domain.")
 
+    def _download_bounded(self, response: requests.Response) -> bytes:
+        if hasattr(response, "content") and not hasattr(response, "iter_content"):
+            content = response.content
+            if len(content) > self.max_response_bytes:
+                raise RetrievalError("Response exceeds the configured size limit.", response.status_code)
+            return content
+        content = bytearray()
+        try:
+            for chunk in response.iter_content(chunk_size=64 * 1024):
+                if not chunk:
+                    continue
+                content.extend(chunk)
+                if len(content) > self.max_response_bytes:
+                    raise RetrievalError(
+                        "Response exceeds the configured size limit.",
+                        response.status_code,
+                    )
+        except requests.exceptions.ConnectionError as exc:
+            raise RetrievalError("The official exchange connection was interrupted.") from exc
+        finally:
+            response.close()
+        return bytes(content)
+
     def get(self, url: str, retries: int = 2) -> requests.Response:
         self.validate_url(url)
         attempt = 0
+        redirect_count = 0
         while True:
             elapsed = time.monotonic() - self._last_request
             if elapsed < self.throttle_seconds:
@@ -73,34 +99,48 @@ class HTTPClient:
                     url,
                     timeout=(self.connection_timeout, self.read_timeout),
                     stream=True,
-                    allow_redirects=True,
+                    allow_redirects=False,
                 )
-                if getattr(response, "url", None):
-                    self.validate_url(response.url)
-                if len(response.content) > self.max_response_bytes:
-                    raise RetrievalError("Response exceeds the configured size limit.", response.status_code)
+                if response.status_code in {301, 302, 303, 307, 308}:
+                    location = response.headers.get("Location")
+                    response.close()
+                    if not location:
+                        raise RetrievalError("Official exchange returned a redirect without a destination.", response.status_code)
+                    redirect_url = urljoin(url, location)
+                    self.validate_url(redirect_url)
+                    redirect_count += 1
+                    if redirect_count > MAX_REDIRECTS:
+                        raise RetrievalError("Official exchange redirect chain exceeded the safe limit.", response.status_code)
+                    url = redirect_url
+                    response = None
+                    continue
                 if response.status_code == 429:
                     retry_after = response.headers.get("Retry-After")
                     if attempt < retries:
-                        delay = float(retry_after) if retry_after and retry_after.isdigit() else 2 ** attempt
+                        try:
+                            delay = min(float(retry_after), 60.0) if retry_after else 2 ** attempt
+                        except (TypeError, ValueError):
+                            delay = 2 ** attempt
                         time.sleep(delay)
                         attempt += 1
                         continue
-                if response.status_code in {408, 500, 502, 503} and attempt < retries:
+                if response.status_code in {408, 500, 502, 503, 504} and attempt < retries:
                     attempt += 1
-                    time.sleep(2 ** attempt)
+                    time.sleep(min(2 ** attempt, 8))
                     continue
                 if response.status_code >= 400:
                     raise RetrievalError(
                         f"Official exchange request failed with HTTP {response.status_code}.",
                         response.status_code,
                     )
+                response._content = self._download_bounded(response)
                 return response
             except RetrievalError:
                 raise
             except requests.exceptions.Timeout as exc:
                 if attempt < retries:
                     attempt += 1
+                    time.sleep(min(2 ** attempt, 8))
                     continue
                 raise RetrievalError("The official exchange request timed out.") from exc
             except requests.exceptions.SSLError as exc:

@@ -1,4 +1,5 @@
 import pandas as pd
+from services.data_normalizer import normalize_date, normalize_isin, normalize_symbol
 from services.data_validator import validate_dataframe
 
 def unavailable(category: str = "Company Information") -> pd.DataFrame:
@@ -9,10 +10,10 @@ def normalize_nse_company_information(meta: dict, directory: list[dict]) -> pd.D
     row = {
         "exchange": "NSE",
         "company": meta.get("companyName", ""),
-        "symbol": meta.get("symbol", ""),
-        "isin": meta.get("isin", ""),
+        "symbol": normalize_symbol(meta.get("symbol")),
+        "isin": normalize_isin(meta.get("isin")),
         "industry": meta.get("industry", ""),
-        "listing_date": meta.get("listingDate", ""),
+        "listing_date": normalize_date(meta.get("listingDate")),
         "security_series": ", ".join(meta.get("activeSeries", [])),
         "source_url": "https://www.nseindia.com/get-quotes/equity",
     }

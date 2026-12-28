@@ -8,6 +8,7 @@ def validate_dataframe(frame: pd.DataFrame) -> pd.DataFrame:
     clean = clean.drop_duplicates()
     clean = clean.dropna(how="all")
     clean.columns = [str(column).strip() for column in clean.columns]
+    clean = clean.replace({"": None, "-": None, "--": None})
     return clean
 
 

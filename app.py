@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 
 import pandas as pd
 import streamlit as st
@@ -44,6 +45,41 @@ session = st.session_state.session_manager.get(st.session_state.session_id)
 
 nse = NSEClient()
 bse = BSEClient()
+
+
+def clear_if_parameters_changed(session, key: str, signature: tuple) -> bool:
+    signature_key = f"{key}_signature"
+    changed = session.retrievals.get(signature_key) != signature
+    if changed:
+        session.retrievals.pop(f"{key}_frame", None)
+        session.retrievals.pop(f"{key}_retrieved_at", None)
+        session.retrievals[signature_key] = signature
+    return changed
+
+
+def display_retrieval(frame: pd.DataFrame, result_key: str, session) -> None:
+    retrieved_at = session.retrievals.get(f"{result_key}_retrieved_at")
+    if retrieved_at:
+        st.caption(f"Freshness: retrieved from the official exchange {retrieved_at}")
+    if frame.empty:
+        st.info("The official source returned no matching records.")
+        return
+    st.success(f"Retrieved {len(frame)} records.")
+    column_config = None
+    if "document_url" in frame.columns:
+        column_config = {
+            "document_url": st.column_config.LinkColumn(
+                "Document",
+                help="Official exchange document link",
+                display_text="Open document",
+            )
+        }
+    st.dataframe(
+        frame,
+        use_container_width=True,
+        height=min(600, 45 * (len(frame) + 1)),
+        column_config=column_config,
+    )
 
 
 def unavailable(category: str) -> pd.DataFrame:
@@ -103,9 +139,13 @@ if section == "Dashboard":
 
 elif section == "Company Search":
     st.subheader("Company and security search")
-    exchange = st.selectbox("Exchange", ["NSE", "BSE"])
-    search_field = st.selectbox("Search by", ["All fields", "Company name", "Symbol", "ISIN"])
-    query = st.text_input("Search value", placeholder="Example: RELIANCE")
+    exchange = st.selectbox("Exchange", ["NSE", "BSE"], key="company_search_exchange")
+    search_field = st.selectbox(
+        "Search by",
+        ["All fields", "Company name", "Symbol", "ISIN"],
+        key="company_search_field",
+    )
+    query = st.text_input("Search value", placeholder="Example: RELIANCE", key="company_search_query")
     if exchange == "NSE" and st.button("Load NSE security master", type="primary"):
         with st.spinner("Retrieving official NSE equity master..."):
             try:
@@ -121,7 +161,15 @@ elif section == "Company Search":
     frame = session.retrievals.get("nse_security_master", pd.DataFrame())
     if query and not frame.empty:
         field_map = {"All fields": "all", "Company name": "company", "Symbol": "symbol", "ISIN": "isin"}
-        st.dataframe(search_companies(frame, query, field_map[search_field]), use_container_width=True)
+        matches = search_companies(frame, query, field_map[search_field])
+        if matches.empty:
+            st.warning("No exact or partial match was found. Verify the company name, NSE symbol or ISIN.")
+        elif len(matches) > 1:
+            st.warning("Multiple securities matched. Review the exact symbol and ISIN before selecting.")
+            st.dataframe(matches, use_container_width=True)
+        else:
+            st.success("One identified NSE security matched.")
+            st.dataframe(matches, use_container_width=True)
     elif query:
         st.caption("Load the NSE security master before searching.")
 
@@ -129,14 +177,27 @@ elif section in {"Corporate Actions", "Announcements", "Financial Results", "Boa
                  "Shareholding Pattern", "Annual Reports", "Bulk & Block Deals",
                  "Company Information"}:
     st.subheader(section)
-    exchange = st.selectbox("Exchange", ["NSE", "BSE"])
-    symbol = st.text_input("Symbol or company identifier", placeholder="Example: GAIL")
+    control_key = section.lower().replace(" ", "_").replace("&", "and")
+    exchange = st.selectbox("Exchange", ["NSE", "BSE"], key=f"{control_key}_exchange")
+    symbol = st.text_input(
+        "Symbol or company identifier",
+        placeholder="Example: GAIL",
+        key=f"{control_key}_symbol",
+    )
     period = "Quarterly"
     if section == "Financial Results":
-        period = st.selectbox("Period", ["Quarterly", "Annual", "Half-Yearly"])
-    if st.button("Retrieve official data", type="primary"):
+        period = st.selectbox(
+            "Period",
+            ["Quarterly", "Annual", "Half-Yearly"],
+            key=f"{control_key}_period",
+        )
+    signature = (exchange, symbol.strip().upper(), period)
+    result_key = f"{control_key}_result"
+    clear_if_parameters_changed(session, result_key, signature)
+    if st.button("Retrieve / Refresh official data", type="primary", key=f"{control_key}_refresh"):
         with st.spinner("Retrieving official exchange disclosure data..."):
             try:
+                session.retrievals.pop(f"{result_key}_frame", None)
                 frame = pd.DataFrame()
                 if exchange == "NSE":
                     if section == "Corporate Actions":
@@ -207,13 +268,13 @@ elif section in {"Corporate Actions", "Announcements", "Financial Results", "Boa
                             for column in text_columns:
                                 matches |= frame[column].astype("string").fillna("").str.contains(symbol, case=False, regex=False)
                             frame = frame.loc[matches]
-                if frame.empty:
-                    st.info("The official source returned no matching records.")
-                else:
-                    st.success(f"Retrieved {len(frame)} records.")
-                    st.dataframe(frame, use_container_width=True)
+                session.retrievals[f"{result_key}_frame"] = frame
+                session.retrievals[f"{result_key}_retrieved_at"] = datetime.now(timezone.utc).isoformat()
             except (RetrievalError, ValueError) as exc:
                 st.error(str(exc))
+    stored_frame = session.retrievals.get(f"{result_key}_frame")
+    if stored_frame is not None:
+        display_retrieval(stored_frame, result_key, session)
 
 elif section == "Securities Information":
     st.subheader("Listed securities")

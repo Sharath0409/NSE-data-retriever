@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pandas as pd
-from services.data_normalizer import normalize_date, normalize_symbol
+from services.data_normalizer import normalize_date, normalize_isin, normalize_symbol
 from services.data_validator import validate_dataframe
 
 
@@ -60,7 +60,7 @@ def normalize_nse_corporate_actions(records: list[dict]) -> pd.DataFrame:
             "exchange": "NSE",
             "company": record.get("comp", ""),
             "symbol": normalize_symbol(record.get("symbol")),
-            "isin": record.get("isin", ""),
+            "isin": normalize_isin(record.get("isin")),
             "series": record.get("series", ""),
             "action": record.get("subject", ""),
             "announcement_date": normalize_date(record.get("caBroadcastDate")),
@@ -82,6 +82,7 @@ def normalize_bse_corporate_actions(frame: pd.DataFrame) -> pd.DataFrame:
             "company": title.rsplit("(", 1)[0].strip(),
             "security_code": title.rsplit("(", 1)[-1].rstrip(")").strip(),
             "action": description,
+            "announcement_date": normalize_date(record.get("pubDate")),
             "ex_date": "",
             "record_date": "",
             "source_url": str(record.get("link", "")),

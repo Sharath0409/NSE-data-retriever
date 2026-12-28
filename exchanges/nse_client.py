@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import date
 from urllib.parse import urlencode
 
+import requests
+
 from config.source_registry import mark_failure, mark_success
 from exchanges.base_client import BaseExchangeClient
 from retrieval.http_client import RetrievalError
@@ -16,7 +18,18 @@ class NSEClient(BaseExchangeClient):
         try:
             response = self.http.get(url + ("?" + query if query else ""), retries=2)
             mark_success(source_key, response.status_code)
-            return response.json()
+            content_type = response.headers.get("Content-Type", "").lower()
+            if "text/html" in content_type or response.content.lstrip().startswith(b"<"):
+                exc = RetrievalError("Official NSE URL returned an HTML error page instead of JSON.", response.status_code)
+                mark_failure(source_key, exc.status, str(exc))
+                raise exc
+            try:
+                payload = response.json()
+            except (requests.exceptions.JSONDecodeError, ValueError) as exc:
+                failure = RetrievalError("Official NSE URL returned invalid JSON.", response.status_code)
+                mark_failure(source_key, failure.status, str(failure))
+                raise failure from exc
+            return payload
         except RetrievalError as exc:
             mark_failure(source_key, exc.status, str(exc))
             raise

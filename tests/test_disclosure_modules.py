@@ -24,7 +24,7 @@ def test_nse_announcements():
     frame = normalize_nse_announcements([{
         "sm_name": "GAIL (India) Limited", "symbol": "GAIL", "sm_isin": "INE129A01019",
         "an_dt": "16-Dec-2026", "desc": "Record Date",
-        "attchmntText": "Record date for Dividend.", "attchmntFile": "https://example.com/a.pdf",
+        "attchmntText": "Record date for Dividend.", "attchmntFile": "https://nsearchives.nseindia.com/a.pdf",
     }])
     assert frame.iloc[0]["company"] == "GAIL (India) Limited"
     assert frame.iloc[0]["document_url"].endswith(".pdf")
@@ -43,7 +43,7 @@ def test_nse_board_meetings():
         "sm_name": "GAIL (India) Limited", "bm_symbol": "GAIL",
         "bm_date": "16-Dec-2026", "bm_purpose": "Dividend",
     }])
-    assert frame.iloc[0]["meeting_date"] == "16-Dec-2026"
+    assert frame.iloc[0]["meeting_date"] == "2026-12-16"
 
 
 def test_nse_shareholding():
@@ -51,7 +51,7 @@ def test_nse_shareholding():
         "companyName": "GAIL (India) Limited", "symbol": "GAIL",
         "reportingDate": "31-MAR-2025", "status": "Original",
     }])
-    assert frame.iloc[0]["reporting_period"] == "31-MAR-2025"
+    assert frame.iloc[0]["reporting_period"] == "2025-03-31"
 
 
 def test_nse_annual_reports():
@@ -73,7 +73,7 @@ def test_nse_company_information():
 
 def test_nse_block_deals_empty_window():
     frame = normalize_nse_block_deals({"data": [], "timestamp": None})
-    assert "No block-deal records" in frame.iloc[0]["status"]
+    assert frame.empty
 
 
 def test_bse_rss_normalizers():

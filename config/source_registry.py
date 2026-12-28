@@ -143,6 +143,7 @@ SOURCES = {
         "https://www.bseindia.com/Data/XML/ShareholdingPattern_Feed.aspx",
         "HTTPS GET RSS/XML",
         "RSS/XML",
+        known_limitations="Recent-only RSS feed; company-specific historical retrieval is unverified.",
     ),
     "bse_annual_reports": SourceRecord(
         "BSE", "Annual Reports", "BSE Annual Reports RSS",

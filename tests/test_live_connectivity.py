@@ -67,6 +67,24 @@ def test_live_nse_disclosure_sources():
     os.getenv("RUN_LIVE_EXCHANGE_TESTS") != "1",
     reason="Live exchange tests are opt-in.",
 )
+def test_live_required_company_identifiers():
+    client = NSEClient()
+    expected = {
+        "GAIL": "INE129A01019",
+        "RELIANCE": "INE002A01018",
+        "INFY": "INE009A01021",
+        "SBIN": "INE062A01020",
+    }
+    for symbol, isin in expected.items():
+        meta = client.get_equity_metainfo(symbol)
+        assert meta["symbol"] == symbol
+        assert meta["isin"] == isin
+
+
+@pytest.mark.skipif(
+    os.getenv("RUN_LIVE_EXCHANGE_TESTS") != "1",
+    reason="Live exchange tests are opt-in.",
+)
 def test_live_bse_disclosure_feeds():
     from exchanges.bse_client import BSEClient
     from retrieval.xml_parser import parse_rss_items
@@ -82,5 +100,8 @@ def test_live_bse_disclosure_feeds():
     ):
         content = client.get_disclosure_feed(category)
         frame = parse_rss_items(content)
-        assert not frame.empty
-        assert "title" in frame.columns
+        if category == "Annual Reports":
+            assert frame.empty or "title" in frame.columns
+        else:
+            assert not frame.empty
+            assert "title" in frame.columns

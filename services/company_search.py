@@ -24,12 +24,20 @@ def search_companies(frame: pd.DataFrame, query: str, search_field: str = "all")
     if not fields:
         fields = list(frame.columns)
     mask = pd.Series(False, index=frame.index)
+    exact_mask = pd.Series(False, index=frame.index)
     for column in fields:
         values = frame[column].astype("string").fillna("")
         column_mask = values.str.contains(query, case=False, regex=False)
         if "symbol" in str(column).lower():
-            column_mask |= values.map(normalize_symbol).eq(query_symbol)
+            normalized = values.map(normalize_symbol)
+            column_mask |= normalized.eq(query_symbol)
+            exact_mask |= normalized.eq(query_symbol)
         if "isin" in str(column).lower():
-            column_mask |= values.map(normalize_isin).eq(query_isin)
+            normalized = values.map(normalize_isin)
+            column_mask |= normalized.eq(query_isin)
+            exact_mask |= normalized.eq(query_isin)
+        if "name" in str(column).lower() or "company" in str(column).lower():
+            exact_mask |= values.str.strip().str.casefold().eq(str(query).strip().casefold())
         mask |= column_mask
-    return frame.loc[mask].copy()
+    matches = frame.loc[exact_mask if exact_mask.any() else mask].copy()
+    return matches

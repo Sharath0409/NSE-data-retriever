@@ -20,7 +20,7 @@ permanent stock-data archive.
 
 ## Local setup
 
-Python 3.12 is recommended. A virtual environment is optional for Docker deployments.
+Python 3.14.4 or 3.15.3 is supported. A virtual environment is optional for Docker deployments.
 
 ```bash
 python -m venv .venv
