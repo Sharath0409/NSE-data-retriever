@@ -126,7 +126,7 @@ def render_retrieval_result(result: RetrievalResult) -> None:
         st.info("No records were returned by the official exchange for this request.")
         return
 
-    st.dataframe(result.data, use_container_width=True)
+    st.dataframe(result.data, width="stretch")
 
 
 def execute_and_store(slot_key: str, **kwargs) -> RetrievalResult:
@@ -193,8 +193,8 @@ def render_category_page(category: str) -> None:
         trading_date = st.date_input("Trading date", value=date.today(), key=f"{category}_tdate")
 
     b1, b2, _ = st.columns([1.2, 1, 3])
-    retrieve_clicked = b1.button("Retrieve live data", type="primary", use_container_width=True, key=f"{category}_go")
-    refresh_clicked = b2.button("Refresh", use_container_width=True, key=f"{category}_refresh")
+    retrieve_clicked = b1.button("Retrieve live data", type="primary", width="stretch", key=f"{category}_go")
+    refresh_clicked = b2.button("Refresh", width="stretch", key=f"{category}_refresh")
 
     slot_key = f"live_{category}"
     sig_key = f"sig_{category}"
@@ -257,9 +257,9 @@ section = st.sidebar.radio("Navigation", sections)
 if section == "Dashboard":
     st.subheader("Live exchange connectivity")
     col1, col2 = st.columns(2)
-    if col1.button("Check NSE connectivity", use_container_width=True):
+    if col1.button("Check NSE connectivity", width="stretch"):
         col1.json(nse.check_connectivity())
-    if col2.button("Check BSE connectivity", use_container_width=True):
+    if col2.button("Check BSE connectivity", width="stretch"):
         col2.json(bse.check_connectivity())
 
     st.subheader("Supported data categories")
@@ -280,7 +280,7 @@ if section == "Dashboard":
         }
         for r in SOURCES.values()
     ]
-    st.dataframe(pd.DataFrame(registry_rows), use_container_width=True)
+    st.dataframe(pd.DataFrame(registry_rows), width="stretch")
 
 elif section == "Company Search":
     st.subheader("Live company and security search")
@@ -291,8 +291,8 @@ elif section == "Company Search":
     query = col3.text_input("Search value", placeholder="Example: GAIL, RELIANCE, 532155, INE129A01019", key="cs_q")
 
     b1, b2, _ = st.columns([1.2, 1, 3])
-    search_clicked = b1.button("Search live master", type="primary", use_container_width=True)
-    refresh_clicked = b2.button("Refresh", use_container_width=True, key="cs_refresh")
+    search_clicked = b1.button("Search live master", type="primary", width="stretch")
+    refresh_clicked = b2.button("Refresh", width="stretch", key="cs_refresh")
     if search_clicked or refresh_clicked:
         result = execute_and_store(
             "company_search",
@@ -312,7 +312,7 @@ elif section in CATEGORIES:
 elif section == "Data Source Status":
     st.subheader("Official source registry")
     rows = [record.as_dict() for record in SOURCES.values()]
-    st.dataframe(pd.DataFrame(rows), use_container_width=True)
+    st.dataframe(pd.DataFrame(rows), width="stretch")
 
 else:
     st.subheader("About")

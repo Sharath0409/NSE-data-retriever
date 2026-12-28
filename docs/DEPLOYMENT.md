@@ -2,6 +2,8 @@
 
 ## Container build
 
+The container uses `python:3.15-slim` with pinned prebuilt-wheel dependencies.
+
 ```bash
 docker build -t nse-bse-public-market-explorer .
 docker run --rm -p 8501:8501 nse-bse-public-market-explorer

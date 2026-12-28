@@ -8,31 +8,42 @@ permanent stock-data archive.
 
 ## Features
 
-- NSE/BSE dashboard and source registry
-- In-memory NSE equity securities master search
-- NSE and BSE daily bhavcopy retrieval from official archives
-- Corporate actions, announcements, results, board meetings, shareholding,
-  annual reports, deals, and company information displayed as explicit
-  limitations until a verified official adapter is available
+- NSE/BSE dashboard and official source registry
+- Live, uncached company and security search (NSE & BSE securities masters)
+- Live request-time retrieval for corporate actions, company announcements,
+  financial results, board meetings, shareholding patterns (NSE master; BSE
+  recent-only RSS), annual reports, company information, NSE bulk/block deal
+  snapshots, and NSE/BSE daily bhavcopy files
+- Per-request retrieval metadata, freshness indicators, and manual Refresh
+- Transparent unavailability states for restricted endpoints (e.g., BSE bulk/block deals)
 - Session isolation and inactivity cleanup
 - Allowlisted HTTPS-only outbound retrieval
-- Unit and opt-in live integration tests
+- Unit, parser, and opt-in live integration tests
+
+## Python compatibility
+
+- **Primary (verified):** Python **3.15.3**
+- **Secondary (verified):** Python **3.14.4** (compatible with Python 3.14 latest maintenance release where dependencies permit)
+- All pinned dependencies in `requirements.txt` install from prebuilt binary wheels on Python 3.15.3 and 3.14.4 (`streamlit==1.69.0`, `requests==2.34.2`, `beautifulsoup4==4.14.3`, `pandas==3.1.2`, `PyMuPDF==1.26.7`, `pytest==9.2.0`).
 
 ## Local setup
 
-Python 3.12 is recommended. A virtual environment is optional for Docker deployments.
+Install Python 3.15.3 (for example via Homebrew on macOS: `brew install python@3.15`, or from python.org):
 
 ```bash
-python -m venv .venv
+python3.15 --version
+python3.15 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Open `http://localhost:8501`.
+Open `http://localhost:8501`. The health check endpoint is `http://localhost:8501/_stcore/health`.
 
 ## Docker
+
+The `Dockerfile` uses `python:3.15-slim`:
 
 ```bash
 docker build -t nse-bse-market-data .
@@ -50,6 +61,13 @@ RUN_LIVE_EXCHANGE_TESTS=1 pytest -m integration
 ```
 
 Live tests are opt-in and never use mocked responses to claim connectivity.
+
+## Known compatibility notes
+
+- `PyMuPDF==1.26.7` emits a `DeprecationWarning` for `typing.ByteString` (slated for removal in Python 3.17) and SWIG type `__module__` attributes on Python 3.15/3.14; PDF text extraction passes cleanly.
+- `streamlit==1.69.0` serves the application with Uvicorn/Starlette and uses `width="stretch"` in place of the deprecated `use_container_width` parameter.
+- `pandas==3.1.2` is required on Python 3.15 because `pandas==2.3.3` does not provide Python 3.15 wheels.
+- Docker image build/runtime verification requires a local Docker/OCI runtime.
 
 ## Deployment
 

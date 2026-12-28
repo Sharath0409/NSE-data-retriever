@@ -2,7 +2,7 @@ import os
 
 
 APP_TITLE = "NSE/BSE Public Market Data Explorer"
-PYTHON_VERSION = "3.12"
+PYTHON_VERSION = "3.15"
 CONNECTION_TIMEOUT = float(os.getenv("EXCHANGE_CONNECTION_TIMEOUT", "10"))
 READ_TIMEOUT = float(os.getenv("EXCHANGE_READ_TIMEOUT", "30"))
 MAX_RESPONSE_BYTES = int(os.getenv("MAX_RESPONSE_BYTES", "25_000_000"))
