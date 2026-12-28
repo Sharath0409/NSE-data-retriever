@@ -78,3 +78,29 @@ def test_bse_http_errors():
             assert False
         except RetrievalError as exc:
             assert exc.status == status
+
+
+def test_bse_announcements_reject_reversed_dates():
+    client = BSEClient(HTTPClient(session=Session([]), throttle_seconds=0))
+    try:
+        client.get_announcements(
+            scrip_code="532155",
+            from_date=date(2026, 1, 2),
+            to_date=date(2026, 1, 1),
+        )
+        assert False
+    except RetrievalError as exc:
+        assert exc.status == 400
+
+
+def test_bse_announcements_reject_window_over_365_days():
+    client = BSEClient(HTTPClient(session=Session([]), throttle_seconds=0))
+    try:
+        client.get_announcements(
+            scrip_code="532155",
+            from_date=date(2025, 1, 1),
+            to_date=date(2026, 1, 2),
+        )
+        assert False
+    except RetrievalError as exc:
+        assert exc.status == 400

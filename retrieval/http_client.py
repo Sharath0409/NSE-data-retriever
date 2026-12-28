@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import time
 from typing import Dict, Optional
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 
@@ -100,6 +100,7 @@ class HTTPClient:
         headers: Optional[Dict[str, str]] = None,
     ) -> requests.Response:
         self.validate_url(url)
+        current_url = url
         req_headers = {
             "Cache-Control": "no-cache, no-store, must-revalidate",
             "Pragma": "no-cache",
@@ -108,6 +109,7 @@ class HTTPClient:
             req_headers.update(headers)
 
         attempt = 0
+        redirect_count = 0
         while True:
             elapsed = time.monotonic() - self._last_request
             if elapsed < self.throttle_seconds:
@@ -115,16 +117,30 @@ class HTTPClient:
             self._last_request = time.monotonic()
             try:
                 response = self.session.get(
-                    url,
+                    current_url,
                     timeout=(self.connection_timeout, self.read_timeout),
                     stream=True,
-                    allow_redirects=True,
+                    allow_redirects=False,
                     headers=req_headers,
                 )
-                if getattr(response, "url", None):
-                    self.validate_url(response.url)
 
                 status = response.status_code
+                if status in {301, 302, 303, 307, 308}:
+                    redirect_count += 1
+                    if redirect_count > 5:
+                        raise RetrievalError("Exchange redirect chain exceeded the safe limit.")
+                    response_headers = getattr(response, "headers", None) or {}
+                    location = response_headers.get("Location") or response_headers.get("location")
+                    if not location:
+                        raise RetrievalError("Exchange returned a redirect without a valid destination.")
+                    next_url = urljoin(current_url, str(location).strip())
+                    close_fn = getattr(response, "close", None)
+                    if callable(close_fn):
+                        close_fn()
+                    self.validate_url(next_url)
+                    current_url = next_url
+                    continue
+
                 if status == 429 and attempt < retries:
                     retry_after = (getattr(response, "headers", None) or {}).get("Retry-After")
                     delay = float(retry_after) if retry_after and str(retry_after).isdigit() else float(2 ** attempt)

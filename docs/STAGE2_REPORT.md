@@ -23,15 +23,15 @@ Repository: Sharath0409/NSE-data-retriever
 | NSE annual reports | Live GAIL response contained 17 records. Missing financial-year endpoints are not fabricated. |
 | NSE bulk/block deals | Live payload was valid JSON and returned no records in the current window. The normalizer now returns an empty frame instead of manufacturing a synthetic deal record. |
 | NSE company information | Live GAIL metadata and ISIN were verified. |
-| BSE corporate actions | Live RSS feed returned 46 records. |
-| BSE announcements | Live RSS feed returned 11095 records. |
-| BSE financial results | Live RSS feed returned 7 records. |
-| BSE board meetings | Live RSS feed returned 5 records. |
+| BSE corporate actions | Live JSON API returned records; no filing publication timestamp is exposed by the implemented response. |
+| BSE announcements | Live JSON API returned records within the maximum 365-day request window. |
+| BSE financial results | Live JSON summary API returned records. |
+| BSE board meetings | Live JSON API returned records; no filing publication timestamp is exposed by the implemented response. |
 | BSE shareholding | Live RSS feed returned 17 recent records; company-specific history remains unverified. |
-| BSE annual reports | Live RSS response was successfully retrieved but contained zero items. This is now treated as “no records returned,” not source failure. |
+| BSE annual reports | Live JSON API returned no items in the test window. This is treated as “no records returned,” not source failure. |
 | BSE bhavcopy | Existing official direct CSV/ZIP handling remains. Live test configuration in this session did not provide a direct historical bhavcopy success. |
 
-Duplicate rows are removed by `validate_dataframe`; missing values are preserved as null/empty, not converted to zero. Corporate-action, RSS publication, board-meeting, shareholding and annual-report periods use source fields explicitly rather than guessing.
+Duplicate rows are removed by `validate_dataframe`; missing values are preserved as null/empty, not converted to zero. Corporate-action, filing-publication, board-meeting, shareholding and annual-report periods use source fields explicitly rather than guessing.
 
 ## 3. Source-reliability findings
 
@@ -43,7 +43,7 @@ Implemented improvements:
 - 429 uses bounded retries and a capped `Retry-After` delay.
 - 500/502/503/504/408 use bounded exponential retries.
 - Timeout retries are bounded and back off.
-- Redirects are not followed automatically; each redirect destination is allowlist-validated and chains are limited to three.
+- Redirects are not followed automatically; each redirect destination is allowlist-validated and chains are limited to five.
 - Responses are downloaded in bounded 64 KiB chunks with a 25 MB default limit.
 - Interrupted downloads and size overruns report explicit retrieval errors.
 - NSE `_get_json` distinguishes HTML and invalid JSON from valid JSON.
@@ -199,11 +199,14 @@ Existing staged work was not reset, overwritten, unstaged or discarded.
 - BSE bulk deals remain HTTP 403/unavailable.
 - BSE block deals remain HTTP 403/unavailable.
 - BSE shareholding is recent RSS only; company-specific history is unverified.
+- BSE announcements cannot provide unrestricted history through one API request: the announcement API accepts a maximum 365-day window and history beyond that must be addressed only through additional bounded requests or separate sources.
+- BSE corporate actions and board meetings do not expose a reliable filing publication timestamp in the implemented JSON API responses; the application leaves publication_timestamp empty.
 - NSE latest-session bulk/block response filtering remains limited.
 - BSE Annual Reports live feed can return valid XML with no items.
 - BSE company master is not implemented.
 - Repeatable Stage 1-to-Stage 2 before/after performance baselines remain unavailable.
 - Live browser verification covered the GAIL live flow and category navigation, not a complete live retrieval workflow for every category.
+- Opt-in live pytest coverage includes multiple controlled NSE/BSE companies and several market-wide categories, but browser automation is not a repository test suite and complete per-category browser verification remains outstanding.
 
 ## 13. Outstanding blockers
 

@@ -285,6 +285,11 @@ class BSEClient(BaseExchangeClient):
         # BSE AnnSubCategoryGetData requires strPrevDate/strToDate within a 365-day window.
         eff_to = to_date or date.today()
         eff_from = from_date or (eff_to - timedelta(days=365))
+        if eff_from > eff_to:
+            raise RetrievalError(
+                "BSE Announcements API requires the From date to be on or before the To date.",
+                status=400,
+            )
         if (eff_to - eff_from).days > 365:
             raise RetrievalError(
                 "BSE Announcements API supports a maximum date range of 365 days per request. Please narrow From/To date.",
