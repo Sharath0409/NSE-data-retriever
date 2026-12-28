@@ -1,4 +1,5 @@
-from io import BytesIO
+from __future__ import annotations
+
 from xml.etree import ElementTree
 
 import pandas as pd

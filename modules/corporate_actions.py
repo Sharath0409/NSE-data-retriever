@@ -5,6 +5,15 @@ from services.data_normalizer import normalize_date, normalize_isin, normalize_s
 from services.data_validator import validate_dataframe
 
 
+def _clean_doc_url(value: object) -> str:
+    text = str(value or "").strip()
+    if not text or text.endswith("/null") or text.lower() in {"null", "none", "-"}:
+        return ""
+    if text.startswith("/"):
+        return f"https://www.bseindia.com{text}"
+    return text
+
+
 def unavailable(category: str = "Corporate Actions") -> pd.DataFrame:
     return pd.DataFrame([{
         "Status": "Unavailable",
@@ -52,6 +61,8 @@ def normalize_corporate_actions(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def normalize_nse_corporate_actions(records: list[dict]) -> pd.DataFrame:
+    if not isinstance(records, list):
+        return pd.DataFrame()
     rows = []
     for record in records:
         if not isinstance(record, dict):
@@ -64,10 +75,37 @@ def normalize_nse_corporate_actions(records: list[dict]) -> pd.DataFrame:
             "series": record.get("series", ""),
             "action": record.get("subject", ""),
             "announcement_date": normalize_date(record.get("caBroadcastDate")),
+            "publication_timestamp": str(record.get("caBroadcastDate") or "").strip(),
             "ex_date": normalize_date(record.get("exDate")),
             "record_date": normalize_date(record.get("recDate")),
             "payment_date": normalize_date(record.get("ndEndDate")),
             "source_url": "https://www.nseindia.com/companies-listing/corporate-filings-actions",
+        })
+    return validate_dataframe(pd.DataFrame(rows))
+
+
+def normalize_bse_corporate_actions_api(records: list[dict]) -> pd.DataFrame:
+    if not isinstance(records, list):
+        return pd.DataFrame()
+    rows = []
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        rows.append({
+            "exchange": "BSE",
+            "company": str(record.get("long_name", "")).strip(),
+            "symbol": normalize_symbol(record.get("short_name")),
+            "security_code": str(record.get("scrip_code", "")).strip(),
+            "action": str(record.get("Purpose", "")).strip(),
+            "ex_date": normalize_date(record.get("Ex_date")),
+            "record_date": normalize_date(record.get("RD_Date")),
+            "bc_start_date": normalize_date(record.get("BCRD_FROM")),
+            "bc_end_date": normalize_date(record.get("BCRD_TO")),
+            "nd_start_date": normalize_date(record.get("ND_START_DATE")),
+            "nd_end_date": normalize_date(record.get("ND_END_DATE")),
+            "payment_date": normalize_date(record.get("payment_date")),
+            "publication_timestamp": "",
+            "source_url": "https://www.bseindia.com/corporates/corporates_act.html",
         })
     return validate_dataframe(pd.DataFrame(rows))
 
@@ -85,6 +123,7 @@ def normalize_bse_corporate_actions(frame: pd.DataFrame) -> pd.DataFrame:
             "announcement_date": normalize_date(record.get("pubDate")),
             "ex_date": "",
             "record_date": "",
-            "source_url": str(record.get("link", "")),
+            "publication_timestamp": str(record.get("pubDate", "") or "").strip(),
+            "source_url": _clean_doc_url(record.get("link", "")),
         })
     return validate_dataframe(pd.DataFrame(rows))

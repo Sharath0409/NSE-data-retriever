@@ -16,6 +16,8 @@ def search_companies(frame: pd.DataFrame, query: str, search_field: str = "all")
         lower = str(column).lower()
         if search_field == "symbol" and "symbol" not in lower:
             continue
+        if search_field == "security_code" and not any(word in lower for word in ("security_code", "security code", "scrip")):
+            continue
         if search_field == "isin" and "isin" not in lower:
             continue
         if search_field == "company" and not any(word in lower for word in ("name", "company")):

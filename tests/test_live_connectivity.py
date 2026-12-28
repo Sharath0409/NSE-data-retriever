@@ -1,95 +1,61 @@
+from __future__ import annotations
+
 import os
+from datetime import date
 
 import pytest
-from datetime import date
 
 from exchanges.bse_client import BSEClient
 from exchanges.nse_client import NSEClient
+from services.live_retrieval import retrieve_live_data
+from services.retrieval_metadata import SOURCE_UNAVAILABLE
 
 
 pytestmark = pytest.mark.integration
 
+SKIP_LIVE = os.getenv("RUN_LIVE_EXCHANGE_TESTS") != "1"
 
-@pytest.mark.skipif(
-    os.getenv("RUN_LIVE_EXCHANGE_TESTS") != "1",
-    reason="Live exchange tests are opt-in.",
-)
+CONTROLLED_COMPANIES = [
+    ("GAIL", "532155", "INE129A01019"),
+    ("RELIANCE", "500325", "INE002A01018"),
+    ("INFY", "500209", "INE009A01021"),
+    ("SBIN", "500112", "INE062A01020"),
+]
+
+
+@pytest.mark.skipif(SKIP_LIVE, reason="Live exchange tests are opt-in.")
 def test_live_nse_connectivity():
-    assert NSEClient().check_connectivity()["exchange"] == "NSE"
+    res = NSEClient().check_connectivity()
+    assert res["exchange"] == "NSE"
+    assert "retrieved_at" in res
 
 
-@pytest.mark.skipif(
-    os.getenv("RUN_LIVE_EXCHANGE_TESTS") != "1",
-    reason="Live exchange tests are opt-in.",
-)
+@pytest.mark.skipif(SKIP_LIVE, reason="Live exchange tests are opt-in.")
 def test_live_bse_connectivity():
-    assert BSEClient().check_connectivity()["exchange"] == "BSE"
+    res = BSEClient().check_connectivity()
+    assert res["exchange"] == "BSE"
+    assert res["http_status"] == 200
 
 
-@pytest.mark.skipif(
-    os.getenv("RUN_LIVE_EXCHANGE_TESTS") != "1",
-    reason="Live exchange tests are opt-in.",
-)
+@pytest.mark.skipif(SKIP_LIVE, reason="Live exchange tests are opt-in.")
+def test_live_nse_bhavcopy():
+    res = retrieve_live_data("NSE", "Bhavcopy", trading_date=date(2026, 12, 22))
+    assert res.ok
+    assert res.http_status == 200
+    assert res.record_count > 100
+
+
+@pytest.mark.skipif(SKIP_LIVE, reason="Live exchange tests are opt-in.")
 def test_live_bse_bhavcopy():
     content = BSEClient().get_bhavcopy(date(2026, 12, 22))
     assert b"TradDt" in content
     assert b"," in content
 
 
-@pytest.mark.skipif(
-    os.getenv("RUN_LIVE_EXCHANGE_TESTS") != "1",
-    reason="Live exchange tests are opt-in.",
-)
-def test_live_nse_disclosure_sources():
-    from exchanges.nse_client import NSEClient
-
+@pytest.mark.skipif(SKIP_LIVE, reason="Live exchange tests are opt-in.")
+@pytest.mark.parametrize("symbol,scrip_code,isin", CONTROLLED_COMPANIES)
+def test_live_nse_all_company_categories(symbol, scrip_code, isin):
     client = NSEClient()
-    meta = client.get_equity_metainfo("GAIL")
-    actions = client.get_corporate_actions("GAIL")
-    announcements = client.get_announcements("GAIL")
-    meetings = client.get_board_meetings("GAIL")
-    shareholding = client.get_shareholding("GAIL")
-    results = client.get_financial_results("GAIL", "Quarterly")
-    reports = client.get_annual_reports("GAIL")
-    block_deals = client.get_block_deals()
-    assert meta["symbol"] == "GAIL"
-    assert meta["isin"] == "INE129A01019"
-    assert isinstance(actions, list)
-    assert isinstance(announcements, list)
-    assert isinstance(meetings, list)
-    assert isinstance(shareholding, list)
-    assert isinstance(results, list)
-    assert isinstance(reports, list)
-    assert isinstance(block_deals, dict)
-
-
-@pytest.mark.skipif(
-    os.getenv("RUN_LIVE_EXCHANGE_TESTS") != "1",
-    reason="Live exchange tests are opt-in.",
-)
-def test_live_required_company_identifiers():
-    client = NSEClient()
-    expected = {
-        "GAIL": "INE129A01019",
-        "RELIANCE": "INE002A01018",
-        "INFY": "INE009A01021",
-        "SBIN": "INE062A01020",
-    }
-    for symbol, isin in expected.items():
-        meta = client.get_equity_metainfo(symbol)
-        assert meta["symbol"] == symbol
-        assert meta["isin"] == isin
-
-
-@pytest.mark.skipif(
-    os.getenv("RUN_LIVE_EXCHANGE_TESTS") != "1",
-    reason="Live exchange tests are opt-in.",
-)
-def test_live_bse_disclosure_feeds():
-    from exchanges.bse_client import BSEClient
-    from retrieval.xml_parser import parse_rss_items
-
-    client = BSEClient()
     for category in (
         "Corporate Actions",
         "Company Announcements",
@@ -97,11 +63,77 @@ def test_live_bse_disclosure_feeds():
         "Board Meetings",
         "Shareholding Pattern",
         "Annual Reports",
+        "Company Information",
     ):
-        content = client.get_disclosure_feed(category)
-        frame = parse_rss_items(content)
-        if category == "Annual Reports":
-            assert frame.empty or "title" in frame.columns
-        else:
-            assert not frame.empty
-            assert "title" in frame.columns
+        res = retrieve_live_data(
+            "NSE",
+            category,
+            query=symbol,
+            from_date=date(2025, 1, 1),
+            to_date=date(2026, 12, 22),
+            nse_client=client,
+        )
+        assert res.ok, f"NSE {category} failed for {symbol}: {res.status_message}"
+        assert res.http_status == 200
+        assert res.retrieval_timestamp
+        if category == "Company Information":
+            assert res.data.iloc[0]["isin"] == isin
+        if "symbol" in res.data.columns and not res.data.empty:
+            assert (res.data["symbol"].str.upper() == symbol).all()
+
+
+@pytest.mark.skipif(SKIP_LIVE, reason="Live exchange tests are opt-in.")
+def test_live_nse_market_categories():
+    client = NSEClient()
+    master = retrieve_live_data("NSE", "Securities Master", nse_client=client)
+    assert master.ok and master.record_count > 1000
+
+    bulk = retrieve_live_data("NSE", "Bulk Deals", nse_client=client)
+    assert bulk.ok and bulk.http_status == 200
+
+    block = retrieve_live_data("NSE", "Block Deals", nse_client=client)
+    assert block.ok and block.http_status == 200
+
+
+@pytest.mark.skipif(SKIP_LIVE, reason="Live exchange tests are opt-in.")
+@pytest.mark.parametrize("symbol,scrip_code,isin", CONTROLLED_COMPANIES)
+def test_live_bse_all_company_categories(symbol, scrip_code, isin):
+    client = BSEClient()
+    for category in (
+        "Corporate Actions",
+        "Company Announcements",
+        "Financial Results",
+        "Board Meetings",
+        "Annual Reports",
+        "Company Information",
+    ):
+        res = retrieve_live_data(
+            "BSE",
+            category,
+            query=scrip_code,
+            from_date=date(2025, 12, 23),
+            to_date=date(2026, 12, 22),
+            bse_client=client,
+        )
+        assert res.ok, f"BSE {category} failed for {scrip_code}: {res.status_message}"
+        assert res.http_status == 200
+        assert res.retrieval_timestamp
+        if category == "Company Information":
+            assert res.data.iloc[0]["isin"] == isin
+            assert str(res.data.iloc[0]["security_code"]) == scrip_code
+
+
+@pytest.mark.skipif(SKIP_LIVE, reason="Live exchange tests are opt-in.")
+def test_live_bse_market_and_restricted_categories():
+    client = BSEClient()
+    master = retrieve_live_data("BSE", "Securities Master", bse_client=client)
+    assert master.ok and master.record_count > 1000
+
+    sh = retrieve_live_data("BSE", "Shareholding Pattern", bse_client=client)
+    assert sh.ok and sh.http_status == 200
+
+    bulk = retrieve_live_data("BSE", "Bulk Deals", bse_client=client)
+    assert not bulk.ok and bulk.freshness_state == SOURCE_UNAVAILABLE
+
+    block = retrieve_live_data("BSE", "Block Deals", bse_client=client)
+    assert not block.ok and block.freshness_state == SOURCE_UNAVAILABLE
