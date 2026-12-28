@@ -18,6 +18,7 @@ def test_nse_corporate_actions():
     }])
     assert frame.iloc[0]["symbol"] == "GAIL"
     assert frame.iloc[0]["ex_date"] == "2026-12-22"
+    assert frame.iloc[0]["action_url"].endswith("?symbol=GAIL")
 
 
 def test_nse_announcements():

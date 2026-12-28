@@ -3,6 +3,7 @@ from __future__ import annotations
 import pandas as pd
 from services.data_normalizer import normalize_date, normalize_isin, normalize_symbol
 from services.data_validator import validate_dataframe
+from urllib.parse import urlencode
 
 
 def _clean_doc_url(value: object) -> str:
@@ -10,8 +11,24 @@ def _clean_doc_url(value: object) -> str:
     if not text or text.endswith("/null") or text.lower() in {"null", "none", "-"}:
         return ""
     if text.startswith("/"):
+        if text.startswith("/corporates") or text.startswith("/api"):
+            return f"https://www.bseindia.com{text}"
         return f"https://www.bseindia.com{text}"
+    if text.startswith("http://"):
+        return "https://" + text[len("http://"):]
     return text
+
+
+def _first_direct_url(record: dict, fallback: str) -> str:
+    for key in (
+        "actionUrl", "actionURL", "directUrl", "directURL",
+        "attachmentFile", "attachment", "attchmntFile",
+        "documentUrl", "document_url", "fileName", "pdfUrl", "link", "url",
+    ):
+        direct = _clean_doc_url(record.get(key, ""))
+        if direct:
+            return direct
+    return fallback
 
 
 def unavailable(category: str = "Corporate Actions") -> pd.DataFrame:
@@ -57,7 +74,15 @@ def parse_corporate_actions_csv(content: str | bytes) -> pd.DataFrame:
 def normalize_corporate_actions(frame: pd.DataFrame) -> pd.DataFrame:
     if frame is None:
         return pd.DataFrame()
-    return validate_dataframe(frame)
+    normalized = frame.copy()
+    if "action_url" not in normalized.columns:
+        if "document_url" in normalized.columns:
+            normalized["action_url"] = normalized["document_url"].map(
+                lambda value: str(value).strip() if str(value).strip() else "https://www.nseindia.com/companies-listing/corporate-filings-actions"
+            )
+        else:
+            normalized["action_url"] = "https://www.nseindia.com/companies-listing/corporate-filings-actions"
+    return validate_dataframe(normalized)
 
 
 def normalize_nse_corporate_actions(records: list[dict]) -> pd.DataFrame:
@@ -67,13 +92,18 @@ def normalize_nse_corporate_actions(records: list[dict]) -> pd.DataFrame:
     for record in records:
         if not isinstance(record, dict):
             continue
+        symbol = normalize_symbol(record.get("symbol"))
+        fallback = "https://www.nseindia.com/companies-listing/corporate-filings-actions"
+        if symbol:
+            fallback = f"{fallback}?{urlencode({'symbol': symbol})}"
         rows.append({
             "exchange": "NSE",
             "company": record.get("comp", ""),
-            "symbol": normalize_symbol(record.get("symbol")),
+            "symbol": symbol,
             "isin": normalize_isin(record.get("isin")),
             "series": record.get("series", ""),
             "action": record.get("subject", ""),
+            "action_url": _first_direct_url(record, fallback),
             "announcement_date": normalize_date(record.get("caBroadcastDate")),
             "publication_timestamp": str(record.get("caBroadcastDate") or "").strip(),
             "ex_date": normalize_date(record.get("exDate")),
@@ -91,12 +121,17 @@ def normalize_bse_corporate_actions_api(records: list[dict]) -> pd.DataFrame:
     for record in records:
         if not isinstance(record, dict):
             continue
+        security_code = str(record.get("scrip_code", "")).strip()
+        fallback = "https://www.bseindia.com/corporates/corporates_act.html"
+        if security_code:
+            fallback = f"{fallback}?{urlencode({'scripcode': security_code})}"
         rows.append({
             "exchange": "BSE",
             "company": str(record.get("long_name", "")).strip(),
             "symbol": normalize_symbol(record.get("short_name")),
-            "security_code": str(record.get("scrip_code", "")).strip(),
+            "security_code": security_code,
             "action": str(record.get("Purpose", "")).strip(),
+            "action_url": _first_direct_url(record, fallback),
             "ex_date": normalize_date(record.get("Ex_date")),
             "record_date": normalize_date(record.get("RD_Date")),
             "bc_start_date": normalize_date(record.get("BCRD_FROM")),
@@ -115,11 +150,16 @@ def normalize_bse_corporate_actions(frame: pd.DataFrame) -> pd.DataFrame:
     for _, record in frame.iterrows():
         title = str(record.get("title", ""))
         description = str(record.get("description", ""))
+        security_code = title.rsplit("(", 1)[-1].rstrip(")").strip()
+        fallback = "https://www.bseindia.com/corporates/corporates_act.html"
+        if security_code:
+            fallback = f"{fallback}?{urlencode({'scripcode': security_code})}"
         rows.append({
             "exchange": "BSE",
             "company": title.rsplit("(", 1)[0].strip(),
-            "security_code": title.rsplit("(", 1)[-1].rstrip(")").strip(),
+            "security_code": security_code,
             "action": description,
+            "action_url": _first_direct_url(record.to_dict(), _clean_doc_url(record.get("link", "")) or fallback),
             "announcement_date": normalize_date(record.get("pubDate")),
             "ex_date": "",
             "record_date": "",

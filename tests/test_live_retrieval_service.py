@@ -257,6 +257,7 @@ def test_new_normalizers():
 
     bse_ca = normalize_bse_corporate_actions_api([{"scrip_code": 532155, "short_name": "GAIL", "long_name": "Gail (India) Ltd", "Purpose": "Dividend", "Ex_date": "22 Dec 2026"}])
     assert bse_ca.iloc[0]["security_code"] == "532155"
+    assert "scripcode=532155" in bse_ca.iloc[0]["action_url"]
 
     bse_ann = normalize_bse_announcements_api({"Table": [{"SCRIP_CD": 532155, "SLONGNAME": "GAIL", "NEWSSUB": "Outcome", "CATEGORYNAME": "Board Meeting", "ATTACHMENTNAME": "abc.pdf", "DissemDT": "2026-12-16T12:58:48"}]})
     assert "AttachLive/abc.pdf" in bse_ann.iloc[0]["document_url"]

@@ -20,6 +20,7 @@ from services.retrieval_metadata import (
     RetrievalResult,
 )
 from services.session_manager import SessionManager
+from services.data_presenter import prepare_output_frame
 
 
 st.set_page_config(page_title=APP_TITLE, page_icon="📈", layout="wide")
@@ -126,7 +127,8 @@ def render_retrieval_result(result: RetrievalResult) -> None:
         st.info("No records were returned by the official exchange for this request.")
         return
 
-    st.dataframe(result.data, width="stretch")
+    displayed, column_config = prepare_output_frame(result.data)
+    st.dataframe(displayed, width="stretch", column_config=column_config)
 
 
 def execute_and_store(slot_key: str, **kwargs) -> RetrievalResult:
