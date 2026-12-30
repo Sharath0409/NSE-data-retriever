@@ -2,18 +2,11 @@ from __future__ import annotations
 
 import pandas as pd
 from services.data_validator import validate_dataframe
-from services.data_normalizer import safe_exchange_document_url
+from services.data_normalizer import clean_exchange_document_url
 
 
 def _clean_doc_url(value: object) -> str:
-    text = str(value or "").strip()
-    if not text or text.endswith("/null") or text.lower() in {"null", "none", "-"}:
-        return ""
-    if text.startswith("/"):
-        return f"https://www.bseindia.com{text}"
-    if text.startswith("http://"):
-        text = "https://" + text[len("http://"):]
-    return safe_exchange_document_url(text)
+    return clean_exchange_document_url(value)
 
 
 def unavailable(category: str = "Financial Results") -> pd.DataFrame:

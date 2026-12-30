@@ -1,24 +1,13 @@
 from __future__ import annotations
 
 import pandas as pd
-from services.data_normalizer import normalize_date, normalize_isin, normalize_symbol, safe_exchange_document_url
+from services.data_normalizer import clean_exchange_document_url, normalize_date, normalize_isin, normalize_symbol
 from services.data_validator import validate_dataframe
 from urllib.parse import urlencode
 
 
 def _clean_doc_url(value: object) -> str:
-    text = str(value or "").strip()
-    if not text or text.endswith("/null") or text.lower() in {"null", "none", "-"}:
-        return ""
-    if text.startswith("/"):
-        if text.startswith("/corporates") or text.startswith("/api"):
-            return f"https://www.bseindia.com{text}"
-        return f"https://www.bseindia.com{text}"
-    if text.startswith("http://"):
-        text = "https://" + text[len("http://"):]
-    if text.startswith("https://"):
-        return safe_exchange_document_url(text)
-    return ""
+    return clean_exchange_document_url(value)
 
 
 def _first_direct_url(record: dict, fallback: str) -> str:
@@ -78,12 +67,13 @@ def normalize_corporate_actions(frame: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame()
     normalized = frame.copy()
     if "action_url" not in normalized.columns:
+        fallback = "https://www.nseindia.com/companies-listing/corporate-filings-actions"
         if "document_url" in normalized.columns:
             normalized["action_url"] = normalized["document_url"].map(
-                lambda value: str(value).strip() if str(value).strip() else "https://www.nseindia.com/companies-listing/corporate-filings-actions"
+                lambda value: _clean_doc_url(value) or fallback
             )
         else:
-            normalized["action_url"] = "https://www.nseindia.com/companies-listing/corporate-filings-actions"
+            normalized["action_url"] = fallback
     return validate_dataframe(normalized)
 
 

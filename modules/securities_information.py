@@ -3,7 +3,7 @@ from __future__ import annotations
 import pandas as pd
 
 from retrieval.csv_parser import parse_csv
-from services.data_normalizer import normalize_isin, normalize_symbol
+from services.data_normalizer import clean_exchange_document_url, normalize_isin, normalize_symbol
 from services.data_validator import validate_dataframe
 
 
@@ -41,6 +41,6 @@ def parse_bse_equity_master(records: list[dict]) -> pd.DataFrame:
             "STATUS": str(rec.get("Status", "")).strip(),
             "SEGMENT": str(rec.get("Segment", "")).strip(),
             "MARKET CAP (CR)": str(rec.get("Mktcap", "")).strip(),
-            "SOURCE_URL": str(rec.get("NSURL", "")).strip(),
+            "SOURCE_URL": clean_exchange_document_url(rec.get("NSURL")),
         })
     return validate_dataframe(pd.DataFrame(rows))

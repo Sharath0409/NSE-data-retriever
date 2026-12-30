@@ -39,6 +39,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Full listed equity master CSV; search filters are applied in memory after fresh download.",
         server_side_company_filter=False,
         server_side_date_filter=False,
+        historical_status="Current master snapshot only (no historical snapshots).",
     ),
     "nse_bhavcopy": SourceRecord(
         "NSE", "Bhavcopy",
@@ -49,6 +50,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Requires a valid trading date; published only on market trading days.",
         server_side_company_filter=False,
         server_side_date_filter=True,
+        historical_status="Single trading-date file per request.",
     ),
     "nse_connectivity": SourceRecord(
         "NSE", "Connectivity",
@@ -57,6 +59,7 @@ SOURCES: dict[str, SourceRecord] = {
         "HTTPS GET",
         "HTML",
         known_limitations="Home-page availability may vary by network or Akamai policy.",
+        historical_status="Not applicable (connectivity probe).",
     ),
     "nse_corporate_actions": SourceRecord(
         "NSE", "Corporate Actions",
@@ -67,6 +70,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Supports exchange-side symbol and from_date/to_date filtering.",
         server_side_company_filter=True,
         server_side_date_filter=True,
+        historical_status="Historical / multi-year records subject to exchange retention.",
     ),
     "nse_announcements": SourceRecord(
         "NSE", "Company Announcements",
@@ -77,6 +81,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Supports exchange-side symbol and from_date/to_date filtering; announcement type filter is applied client-side because NSE API ignores desc param.",
         server_side_company_filter=True,
         server_side_date_filter=True,
+        historical_status="Historical / multi-year records subject to exchange retention.",
     ),
     "nse_financial_results": SourceRecord(
         "NSE", "Financial Results",
@@ -87,6 +92,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Current financial filings endpoint (replaces legacy periodic results after Jan 2025); supports symbol filtering.",
         server_side_company_filter=True,
         server_side_date_filter=False,
+        historical_status="Integrated filing regime only (use legacy endpoint for pre-Feb 2025 periods).",
     ),
     "nse_financial_results_legacy": SourceRecord(
         "NSE", "Financial Results (Legacy)",
@@ -97,6 +103,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Legacy periodic results endpoint; records generally stop around Jan 2025 after SEBI integrated filing transition.",
         server_side_company_filter=True,
         server_side_date_filter=False,
+        historical_status="Legacy historical filings only (generally stops around Jan 2025).",
     ),
     "nse_board_meetings": SourceRecord(
         "NSE", "Board Meetings",
@@ -107,6 +114,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Supports exchange-side symbol and from_date/to_date filtering.",
         server_side_company_filter=True,
         server_side_date_filter=True,
+        historical_status="Historical / multi-year records subject to exchange retention.",
     ),
     "nse_event_calendar": SourceRecord(
         "NSE", "Event Calendar",
@@ -117,6 +125,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Supports exchange-side symbol filtering.",
         server_side_company_filter=True,
         server_side_date_filter=False,
+        historical_status="Historical / upcoming event records subject to exchange retention.",
     ),
     "nse_shareholding": SourceRecord(
         "NSE", "Shareholding Pattern",
@@ -127,6 +136,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Supports exchange-side symbol filtering with quarterly history and XBRL links.",
         server_side_company_filter=True,
         server_side_date_filter=False,
+        historical_status="Multi-year quarterly history subject to exchange retention.",
     ),
     "nse_annual_reports": SourceRecord(
         "NSE", "Annual Reports",
@@ -137,6 +147,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Supports exchange-side symbol filtering; PDF attachments hosted on nsearchives.",
         server_side_company_filter=True,
         server_side_date_filter=False,
+        historical_status="Multi-year annual report archive subject to exchange retention.",
     ),
     "nse_company_information": SourceRecord(
         "NSE", "Company Information",
@@ -147,6 +158,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Combines equity-metainfo and company-directory for the requested symbol.",
         server_side_company_filter=True,
         server_side_date_filter=False,
+        historical_status="Current company profile snapshot only.",
     ),
     "nse_bulk_deals": SourceRecord(
         "NSE", "Bulk Deals",
@@ -157,6 +169,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Exchange provides latest trading-session snapshot only; symbol filter is applied client-side. Historical bulk-deals API returned HTTP 503.",
         server_side_company_filter=False,
         server_side_date_filter=False,
+        historical_status="Latest trading session snapshot only (historical API HTTP 503).",
     ),
     "nse_block_deals": SourceRecord(
         "NSE", "Block Deals",
@@ -167,6 +180,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Exchange provides latest trading-session snapshot only; symbol filter is applied client-side. Historical block-deals API returned HTTP 503.",
         server_side_company_filter=False,
         server_side_date_filter=False,
+        historical_status="Latest trading session snapshot only (historical API HTTP 503).",
     ),
     "bse_connectivity": SourceRecord(
         "BSE", "Connectivity",
@@ -175,6 +189,7 @@ SOURCES: dict[str, SourceRecord] = {
         "HTTPS GET",
         "HTML",
         known_limitations="Home-page session cookies are initialized before querying official public api.bseindia.com JSON endpoints.",
+        historical_status="Not applicable (connectivity probe).",
     ),
     "bse_equity_master": SourceRecord(
         "BSE", "Securities Master",
@@ -185,6 +200,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Supports server-side Scripcode filter; name/symbol/ISIN search fetches active equity list live and filters in memory.",
         server_side_company_filter=True,
         server_side_date_filter=False,
+        historical_status="Current active equity master only (no historical snapshots).",
     ),
     "bse_bhavcopy": SourceRecord(
         "BSE", "Bhavcopy",
@@ -195,6 +211,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Requires a valid trading date; legacy EQDDMMYY_CSV.ZIP now returns HTML.",
         server_side_company_filter=False,
         server_side_date_filter=True,
+        historical_status="Single trading-date file per request.",
     ),
     "bse_corporate_actions": SourceRecord(
         "BSE", "Corporate Actions",
@@ -216,7 +233,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Supports server-side strScrip, strPrevDate/strToDate (max 365-day window), strCat, and pageno pagination.",
         server_side_company_filter=True,
         server_side_date_filter=True,
-        historical_status="Maximum 365-day window per request; unrestricted history is not available.",
+        historical_status="Maximum 365-day window per request; multi-page retrieval capped at safety limit.",
     ),
     "bse_financial_results": SourceRecord(
         "BSE", "Financial Results",
@@ -271,6 +288,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Combines ComHeadernew, getScripHeaderData, and ListofScripData for the requested scripcode.",
         server_side_company_filter=True,
         server_side_date_filter=False,
+        historical_status="Current company profile snapshot only.",
     ),
     "bse_bulk_deals": SourceRecord(
         "BSE", "Bulk Deals",
@@ -282,6 +300,10 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="NOT IMPLEMENTED: BSE bulk deals page is an Angular SPA shell and probed public API routes returned error_Bse.html or HTTP 403. Access restrictions are not bypassed.",
         server_side_company_filter=False,
         server_side_date_filter=False,
+        connectivity_status="Unavailable",
+        schema_status="Not applicable",
+        data_status="Unavailable",
+        historical_status="Unavailable (HTTP 403 / error page).",
     ),
     "bse_block_deals": SourceRecord(
         "BSE", "Block Deals",
@@ -293,6 +315,10 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="NOT IMPLEMENTED: BSE block deals page is an Angular SPA shell and probed public API routes returned error_Bse.html or HTTP 403. Access restrictions are not bypassed.",
         server_side_company_filter=False,
         server_side_date_filter=False,
+        connectivity_status="Unavailable",
+        schema_status="Not applicable",
+        data_status="Unavailable",
+        historical_status="Unavailable (HTTP 403 / error page).",
     ),
 }
 
@@ -312,32 +338,47 @@ CATEGORIES = [
 
 
 def mark_success(source_key: str, status: int, available: bool = True) -> None:
+    """Record HTTP endpoint reachability without asserting schema validity or completeness."""
     record = SOURCES[source_key]
     record.last_successful_retrieval = datetime.now(timezone.utc).isoformat()
     record.http_status = status
-    record.data_available = available
+    record.data_available = False
     record.connectivity_status = "Reachable"
-    record.data_status = "Data returned" if available else "No data returned"
-    record.source_verification_status = "Verified" if available else "Verified, no data"
+    if record.schema_status not in {"Schema validated", "Schema mismatch"}:
+        record.schema_status = "Not assessed"
+    record.data_status = "Pending validation" if available else "No data returned"
+    record.source_verification_status = (
+        "Reachable (unvalidated)" if available else "Reachable, no data"
+    )
 
 
 def mark_schema_result(
     source_key: str,
-    status: int,
+    status: Optional[int],
     frame_available: bool,
     schema_valid: bool,
+    truncated: bool = False,
 ) -> None:
     record = SOURCES[source_key]
     record.http_status = status
     record.connectivity_status = "Reachable"
-    record.schema_status = "Schema validated" if schema_valid else "Schema mismatch"
-    record.data_status = "Data returned" if frame_available else "No data returned"
+    if not schema_valid:
+        record.schema_status = "Schema mismatch"
+        record.data_status = "Unverified schema"
+        record.data_available = False
+        record.source_verification_status = "Schema mismatch"
+        return
+    record.schema_status = "Schema validated"
     record.data_available = frame_available
-    record.source_verification_status = (
-        "Verified" if frame_available and schema_valid
-        else "Verified, no data" if schema_valid and not frame_available
-        else "Schema mismatch"
-    )
+    if not frame_available:
+        record.data_status = "No data returned"
+        record.source_verification_status = "Verified, no data"
+    elif truncated:
+        record.data_status = "Partial data returned (capped)"
+        record.source_verification_status = "Partial (pagination cap reached)"
+    else:
+        record.data_status = "Data returned"
+        record.source_verification_status = "Verified"
 
 
 def mark_failure(source_key: str, status: Optional[int] = None, message: str = "") -> None:

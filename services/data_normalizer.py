@@ -59,6 +59,8 @@ def safe_exchange_document_url(value: object) -> str:
     parsed = urlparse(text)
     if parsed.scheme != "https":
         return ""
+    if parsed.username or parsed.password:
+        return ""
     hostname = (parsed.hostname or "").lower()
     if hostname == "nseindia.com" or hostname.endswith(".nseindia.com"):
         return text
@@ -67,3 +69,28 @@ def safe_exchange_document_url(value: object) -> str:
     if hostname == "bseindia.com" or hostname.endswith(".bseindia.com"):
         return text
     return ""
+
+
+def clean_exchange_document_url(
+    value: object,
+    relative_origin: str = "https://www.bseindia.com",
+    prefix: str = "",
+) -> str:
+    """Normalize and restrict a document or source URL to official NSE/BSE HTTPS domains."""
+    if value is None:
+        return ""
+    text = str(value).strip()
+    if not text or text.endswith("/null") or text.lower() in {"null", "none", "-"}:
+        return ""
+    # Reject protocol-relative URLs (e.g. //evil.example/file.pdf).
+    if text.startswith("//"):
+        return ""
+    if text.startswith("/"):
+        return safe_exchange_document_url(f"{relative_origin.rstrip('/')}{text}")
+    if text.startswith("http://"):
+        text = "https://" + text[len("http://"):]
+    if text.startswith("https://"):
+        return safe_exchange_document_url(text)
+    if prefix:
+        return safe_exchange_document_url(f"{prefix.rstrip('/')}/{text.lstrip('/')}")
+    return safe_exchange_document_url(text)

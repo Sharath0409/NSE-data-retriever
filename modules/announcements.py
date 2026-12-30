@@ -1,23 +1,12 @@
 from __future__ import annotations
 
 import pandas as pd
-from services.data_normalizer import normalize_symbol, safe_exchange_document_url
+from services.data_normalizer import clean_exchange_document_url, normalize_symbol
 from services.data_validator import validate_dataframe
 
 
 def _clean_doc_url(value: object, bse_prefix: str = "") -> str:
-    text = str(value or "").strip()
-    if not text or text.endswith("/null") or text.lower() in {"null", "none", "-"}:
-        return ""
-    if text.startswith("http://"):
-        text = "https://" + text[len("http://"):]
-    if text.startswith("https://"):
-        return safe_exchange_document_url(text)
-    if text.startswith("/"):
-        return safe_exchange_document_url(f"https://www.bseindia.com{text}")
-    if bse_prefix:
-        return safe_exchange_document_url(f"{bse_prefix}/{text}")
-    return safe_exchange_document_url(text)
+    return clean_exchange_document_url(value, prefix=bse_prefix)
 
 
 def unavailable(category: str = "Company Announcements") -> pd.DataFrame:
@@ -69,7 +58,7 @@ def normalize_bse_announcements_api(payload: dict) -> pd.DataFrame:
             "subject": str(record.get("NEWSSUB") or record.get("HEADLINE") or "").strip(),
             "description": str(record.get("MORE") or record.get("HEADLINE") or "").strip(),
             "document_url": _clean_doc_url(att_name, bse_prefix="https://www.bseindia.com/xml-data/corpfiling/AttachLive"),
-            "source_url": str(record.get("NSURL") or "https://www.bseindia.com/corporates/ann.html").strip(),
+            "source_url": _clean_doc_url(record.get("NSURL")) or "https://www.bseindia.com/corporates/ann.html",
         })
     return validate_dataframe(pd.DataFrame(rows))
 

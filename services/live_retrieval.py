@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Optional
+from typing import Any, Optional
 
 import pandas as pd
 
@@ -85,40 +85,160 @@ def _extract_company_name(frame: pd.DataFrame, fallback: str = "") -> str:
     return fallback
 
 
-def _bse_announcement_pages(client: "BSEClient", scrip_code: str, from_date: Optional[date], to_date: Optional[date]) -> Any:
-    """Fetch all available BSE announcement pages and merge their Table rows."""
+BSE_ANNOUNCEMENTS_PAGE_SIZE = 50
+BSE_ANNOUNCEMENTS_MAX_PAGES = 20
+
+REQUIRED_SCHEMA_COLUMNS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("NSE", "Corporate Actions"): ("symbol", "action"),
+    ("BSE", "Corporate Actions"): ("security_code", "action"),
+    ("NSE", "Company Announcements"): ("symbol", "subject"),
+    ("BSE", "Company Announcements"): ("security_code", "subject"),
+    ("NSE", "Financial Results"): ("symbol", "company"),
+    ("BSE", "Financial Results"): ("security_code", "metric"),
+    ("NSE", "Board Meetings"): ("symbol", "meeting_date"),
+    ("BSE", "Board Meetings"): ("security_code", "meeting_date"),
+    ("NSE", "Shareholding Pattern"): ("symbol", "reporting_period"),
+    ("BSE", "Shareholding Pattern"): ("security_code", "details"),
+    ("NSE", "Annual Reports"): ("company", "financial_year"),
+    ("BSE", "Annual Reports"): ("security_code", "financial_year"),
+    ("NSE", "Company Information"): ("symbol", "isin"),
+    ("BSE", "Company Information"): ("security_code", "isin"),
+    ("NSE", "Bulk Deals"): ("symbol", "deal_type"),
+    ("NSE", "Block Deals"): ("symbol", "deal_type"),
+    ("NSE", "Securities Master"): ("SYMBOL",),
+    ("BSE", "Securities Master"): ("SECURITY_CODE", "SYMBOL"),
+}
+
+
+def _extract_bse_rowcnt(payload: Any) -> Optional[int]:
+    if not isinstance(payload, dict):
+        return None
+    table1 = payload.get("Table1")
+    if isinstance(table1, list) and table1 and isinstance(table1[0], dict):
+        raw = table1[0].get("ROWCNT")
+        try:
+            return int(raw) if raw is not None else None
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _bse_announcement_pages(
+    client: BSEClient,
+    scrip_code: str,
+    from_date: Optional[date],
+    to_date: Optional[date],
+    max_pages: int = BSE_ANNOUNCEMENTS_MAX_PAGES,
+) -> tuple[Any, dict[str, Any]]:
+    """Fetch BSE announcement pages using Table1.ROWCNT with a bounded page cap."""
     merged_payload: Any = None
-    merged_rows: list[dict] = []
-    for page in range(1, 101):
+    merged_rows: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    reported_total: Optional[int] = None
+    pages_fetched = 0
+    truncated = False
+
+    for page in range(1, max_pages + 1):
         payload = client.get_announcements(
             scrip_code=scrip_code,
             from_date=from_date,
             to_date=to_date,
             page=page,
         )
+        pages_fetched = page
+
         if isinstance(payload, dict):
-            table = payload.get("Table", [])
-            if not isinstance(table, list):
-                table = []
+            if "Table" not in payload or not isinstance(payload.get("Table"), list):
+                return payload, {
+                    "pages_fetched": pages_fetched,
+                    "reported_total": reported_total,
+                    "fetched_count": 0,
+                    "is_complete": False,
+                    "truncated": False,
+                    "valid_shape": False,
+                }
+            table = payload["Table"]
             if merged_payload is None:
                 merged_payload = dict(payload)
-            merged_rows.extend(row for row in table if isinstance(row, dict))
-            if not table or len(table) < 50:
-                break
+            if reported_total is None:
+                reported_total = _extract_bse_rowcnt(payload)
         elif isinstance(payload, list):
+            table = payload
             if merged_payload is None:
                 merged_payload = []
-            merged_rows.extend(row for row in payload if isinstance(row, dict))
-            if not payload or len(payload) < 50:
-                break
         else:
+            return payload, {
+                "pages_fetched": pages_fetched,
+                "reported_total": reported_total,
+                "fetched_count": 0,
+                "is_complete": False,
+                "truncated": False,
+                "valid_shape": False,
+            }
+
+        added = 0
+        for row in table:
+            if not isinstance(row, dict):
+                continue
+            news_id = str(row.get("NEWSID") or "").strip()
+            if news_id:
+                if news_id in seen_ids:
+                    continue
+                seen_ids.add(news_id)
+            merged_rows.append(row)
+            added += 1
+
+        if not table or added == 0:
             break
+        if reported_total is not None and len(merged_rows) >= reported_total:
+            break
+        if reported_total is None and len(table) < BSE_ANNOUNCEMENTS_PAGE_SIZE:
+            break
+        if page == max_pages:
+            truncated = True
+
     if isinstance(merged_payload, dict):
         merged_payload["Table"] = merged_rows
-        return merged_payload
-    if isinstance(merged_payload, list):
-        return merged_rows
-    return {"Table": []}
+        result_payload: Any = merged_payload
+    elif isinstance(merged_payload, list):
+        result_payload = merged_rows
+    else:
+        result_payload = {"Table": []}
+
+    return result_payload, {
+        "pages_fetched": pages_fetched,
+        "reported_total": reported_total,
+        "fetched_count": len(merged_rows),
+        "is_complete": not truncated,
+        "truncated": truncated,
+        "valid_shape": True,
+    }
+
+
+def _has_non_empty_value(series: pd.Series) -> bool:
+    for val in series.tolist():
+        if val is not None and str(val).strip() not in ("", "None", "nan", "NaT"):
+            return True
+    return False
+
+
+def _validate_result_schema(
+    exchange: str,
+    category: str,
+    frame: Optional[pd.DataFrame],
+    raw_valid_shape: bool = True,
+) -> bool:
+    if not raw_valid_shape or frame is None:
+        return False
+    if frame.empty:
+        return True
+    required = REQUIRED_SCHEMA_COLUMNS.get((exchange, category))
+    if not required:
+        return len(frame.columns) > 0
+    for col in required:
+        if col not in frame.columns or not _has_non_empty_value(frame[col]):
+            return False
+    return True
 
 
 def _failure_result(
@@ -173,16 +293,19 @@ def _success_result(
     publication_timestamp: Optional[str] = None,
     filter_note: str = "",
     status_message: str = "",
+    raw_valid_shape: bool = True,
+    truncated: bool = False,
 ) -> RetrievalResult:
     source = SOURCES[source_key]
     pub_ts = publication_timestamp or _extract_pub_ts(frame)
     count = len(frame) if frame is not None else 0
-    schema_valid = frame is not None and (count > 0 or len(frame.columns) > 0)
+    schema_valid = _validate_result_schema(exchange, category, frame, raw_valid_shape=raw_valid_shape)
     mark_schema_result(
         source_key,
         http_status,
         frame_available=count > 0,
-        schema_valid=schema_valid or count == 0,
+        schema_valid=schema_valid,
+        truncated=truncated,
     )
     freshness = compute_freshness_state(
         http_status=http_status,
@@ -190,8 +313,13 @@ def _success_result(
         publication_timestamp=pub_ts,
     )
     if not status_message:
-        if freshness == NO_RECORDS:
+        if not schema_valid:
+            status_message = "Exchange returned HTTP 200, but response schema did not match expected fields."
+            freshness = RETRIEVAL_FAILED
+        elif freshness == NO_RECORDS:
             status_message = "Live exchange request succeeded, but no matching records were returned."
+        elif truncated:
+            status_message = f"Partially retrieved {count} record(s) (pagination cap reached); narrow date range for complete results."
         elif freshness == PUB_TIME_UNAVAILABLE:
             status_message = f"Freshly retrieved {count} record(s); exchange did not provide a publication timestamp."
         else:
@@ -213,7 +341,7 @@ def _success_result(
         status_message=status_message,
         filter_note=filter_note,
         data=frame if frame is not None else pd.DataFrame(),
-        ok=True,
+        ok=schema_valid,
     )
 
 
@@ -619,15 +747,33 @@ def _retrieve_bse(
             )
 
         if category == "Company Announcements":
-            payload = _bse_announcement_pages(client, scrip_code, from_date, to_date)
+            payload, page_meta = _bse_announcement_pages(client, scrip_code, from_date, to_date)
             frame = normalize_bse_announcements_api(payload)
             frame, type_filtered = _filter_by_announcement_type(frame, announcement_type)
-            note = "BSE security code and date range passed directly to AnnSubCategoryGetData API (defaults to trailing 365 days when dates omitted; API max is 365 days)."
+            total_desc = (
+                f" of {page_meta['reported_total']} reported"
+                if page_meta["reported_total"] is not None
+                else ""
+            )
+            note = (
+                "BSE security code and date range passed directly to AnnSubCategoryGetData API "
+                "(defaults to trailing 365 days when dates omitted; API max is 365 days). "
+                f"Fetched {page_meta['pages_fetched']} page(s) "
+                f"({page_meta['fetched_count']}{total_desc} record(s))."
+            )
+            if page_meta["truncated"]:
+                note += (
+                    f" Truncated at {BSE_ANNOUNCEMENTS_MAX_PAGES}-page safety cap; "
+                    "narrow the date range for complete results."
+                )
             if type_filtered:
-                note += f" Announcement type '{announcement_type}' filtered client-side on returned page."
+                note += f" Announcement type '{announcement_type}' filtered client-side across all fetched pages."
             return _success_result(
                 "BSE", category, source_key, scrip_code or "ALL", company, frame,
-                client.last_request_url, client.last_http_status, filter_note=note,
+                client.last_request_url, client.last_http_status,
+                filter_note=note,
+                raw_valid_shape=page_meta["valid_shape"],
+                truncated=page_meta["truncated"],
             )
 
         if category == "Financial Results":

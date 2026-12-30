@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pandas as pd
+from services.data_normalizer import clean_exchange_document_url
 from services.data_validator import validate_dataframe
 
 
@@ -68,6 +69,6 @@ def normalize_bse_company_information(
         "pe": header.get("PE", ""),
         "pb": header.get("PB", ""),
         "roe": header.get("ROE", ""),
-        "source_url": scrip.get("NSURL") or "https://www.bseindia.com/",
+        "source_url": clean_exchange_document_url(scrip.get("NSURL")) or "https://www.bseindia.com/",
     }
     return validate_dataframe(pd.DataFrame([row]))
