@@ -5,7 +5,7 @@ from typing import Optional
 
 import pandas as pd
 
-from config.source_registry import SOURCES
+from config.source_registry import SOURCES, mark_schema_result
 from exchanges.bse_client import BSEClient
 from exchanges.nse_client import NSEClient
 from modules.announcements import (
@@ -85,6 +85,42 @@ def _extract_company_name(frame: pd.DataFrame, fallback: str = "") -> str:
     return fallback
 
 
+def _bse_announcement_pages(client: "BSEClient", scrip_code: str, from_date: Optional[date], to_date: Optional[date]) -> Any:
+    """Fetch all available BSE announcement pages and merge their Table rows."""
+    merged_payload: Any = None
+    merged_rows: list[dict] = []
+    for page in range(1, 101):
+        payload = client.get_announcements(
+            scrip_code=scrip_code,
+            from_date=from_date,
+            to_date=to_date,
+            page=page,
+        )
+        if isinstance(payload, dict):
+            table = payload.get("Table", [])
+            if not isinstance(table, list):
+                table = []
+            if merged_payload is None:
+                merged_payload = dict(payload)
+            merged_rows.extend(row for row in table if isinstance(row, dict))
+            if not table or len(table) < 50:
+                break
+        elif isinstance(payload, list):
+            if merged_payload is None:
+                merged_payload = []
+            merged_rows.extend(row for row in payload if isinstance(row, dict))
+            if not payload or len(payload) < 50:
+                break
+        else:
+            break
+    if isinstance(merged_payload, dict):
+        merged_payload["Table"] = merged_rows
+        return merged_payload
+    if isinstance(merged_payload, list):
+        return merged_rows
+    return {"Table": []}
+
+
 def _failure_result(
     exchange: str,
     category: str,
@@ -141,6 +177,13 @@ def _success_result(
     source = SOURCES[source_key]
     pub_ts = publication_timestamp or _extract_pub_ts(frame)
     count = len(frame) if frame is not None else 0
+    schema_valid = frame is not None and (count > 0 or len(frame.columns) > 0)
+    mark_schema_result(
+        source_key,
+        http_status,
+        frame_available=count > 0,
+        schema_valid=schema_valid or count == 0,
+    )
     freshness = compute_freshness_state(
         http_status=http_status,
         record_count=count,
@@ -576,7 +619,7 @@ def _retrieve_bse(
             )
 
         if category == "Company Announcements":
-            payload = client.get_announcements(scrip_code=scrip_code, from_date=from_date, to_date=to_date)
+            payload = _bse_announcement_pages(client, scrip_code, from_date, to_date)
             frame = normalize_bse_announcements_api(payload)
             frame, type_filtered = _filter_by_announcement_type(frame, announcement_type)
             note = "BSE security code and date range passed directly to AnnSubCategoryGetData API (defaults to trailing 365 days when dates omitted; API max is 365 days)."

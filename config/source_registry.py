@@ -20,6 +20,10 @@ class SourceRecord:
     known_limitations: str = ""
     server_side_company_filter: bool = False
     server_side_date_filter: bool = False
+    connectivity_status: str = "Not assessed"
+    schema_status: str = "Not assessed"
+    data_status: str = "Not assessed"
+    historical_status: str = "Not assessed"
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -201,6 +205,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Supports server-side scripcode and Fdate/TDate filtering.",
         server_side_company_filter=True,
         server_side_date_filter=True,
+        historical_status="Historical coverage depends on the API response window.",
     ),
     "bse_announcements": SourceRecord(
         "BSE", "Company Announcements",
@@ -211,6 +216,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Supports server-side strScrip, strPrevDate/strToDate (max 365-day window), strCat, and pageno pagination.",
         server_side_company_filter=True,
         server_side_date_filter=True,
+        historical_status="Maximum 365-day window per request; unrestricted history is not available.",
     ),
     "bse_financial_results": SourceRecord(
         "BSE", "Financial Results",
@@ -221,6 +227,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Returns latest quarterly/FY summary metrics (Revenue, Net Profit, EPS, OPM, NPM) for the requested scripcode; full historical PDF filings are available via Announcements.",
         server_side_company_filter=True,
         server_side_date_filter=False,
+        historical_status="Summary data only; complete historical filing archive not provided.",
     ),
     "bse_board_meetings": SourceRecord(
         "BSE", "Board Meetings",
@@ -231,6 +238,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Supports server-side scripcode filtering.",
         server_side_company_filter=True,
         server_side_date_filter=False,
+        historical_status="Coverage depends on API response window; publication timestamps unavailable.",
     ),
     "bse_shareholding": SourceRecord(
         "BSE", "Shareholding Pattern",
@@ -241,6 +249,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="UNVERIFIED for company-specific historical access: official recent-only RSS feed is live, but no server-side company-filtered BSE shareholding API was accessible without bypassing restrictions.",
         server_side_company_filter=False,
         server_side_date_filter=False,
+        historical_status="Recent RSS snapshot only; company-specific history unverified.",
     ),
     "bse_annual_reports": SourceRecord(
         "BSE", "Annual Reports",
@@ -251,6 +260,7 @@ SOURCES: dict[str, SourceRecord] = {
         known_limitations="Supports server-side scripcode filtering with direct PDFDownload links.",
         server_side_company_filter=True,
         server_side_date_filter=False,
+        historical_status="Company-specific API coverage; historical completeness depends on exchange response.",
     ),
     "bse_company_information": SourceRecord(
         "BSE", "Company Information",
@@ -306,13 +316,37 @@ def mark_success(source_key: str, status: int, available: bool = True) -> None:
     record.last_successful_retrieval = datetime.now(timezone.utc).isoformat()
     record.http_status = status
     record.data_available = available
+    record.connectivity_status = "Reachable"
+    record.data_status = "Data returned" if available else "No data returned"
     record.source_verification_status = "Verified" if available else "Verified, no data"
+
+
+def mark_schema_result(
+    source_key: str,
+    status: int,
+    frame_available: bool,
+    schema_valid: bool,
+) -> None:
+    record = SOURCES[source_key]
+    record.http_status = status
+    record.connectivity_status = "Reachable"
+    record.schema_status = "Schema validated" if schema_valid else "Schema mismatch"
+    record.data_status = "Data returned" if frame_available else "No data returned"
+    record.data_available = frame_available
+    record.source_verification_status = (
+        "Verified" if frame_available and schema_valid
+        else "Verified, no data" if schema_valid and not frame_available
+        else "Schema mismatch"
+    )
 
 
 def mark_failure(source_key: str, status: Optional[int] = None, message: str = "") -> None:
     record = SOURCES[source_key]
     record.http_status = status
     record.data_available = False
+    record.connectivity_status = "Unavailable"
+    record.schema_status = "Not assessed"
+    record.data_status = "Unavailable"
     record.source_verification_status = "Unavailable"
     if message:
         record.known_limitations = message

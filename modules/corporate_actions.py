@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pandas as pd
-from services.data_normalizer import normalize_date, normalize_isin, normalize_symbol
+from services.data_normalizer import normalize_date, normalize_isin, normalize_symbol, safe_exchange_document_url
 from services.data_validator import validate_dataframe
 from urllib.parse import urlencode
 
@@ -15,8 +15,10 @@ def _clean_doc_url(value: object) -> str:
             return f"https://www.bseindia.com{text}"
         return f"https://www.bseindia.com{text}"
     if text.startswith("http://"):
-        return "https://" + text[len("http://"):]
-    return text
+        text = "https://" + text[len("http://"):]
+    if text.startswith("https://"):
+        return safe_exchange_document_url(text)
+    return ""
 
 
 def _first_direct_url(record: dict, fallback: str) -> str:

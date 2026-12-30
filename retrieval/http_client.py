@@ -57,6 +57,12 @@ def _read_bounded_content(response: requests.Response, max_bytes: int) -> bytes:
         response._content = content
         return content
 
+
+def _close_response(response: Optional[requests.Response]) -> None:
+        close_fn = getattr(response, "close", None)
+        if callable(close_fn):
+            close_fn()
+
     content = response.content
     if len(content) > max_bytes:
         raise RetrievalError("Response exceeds the configured size limit.", response.status_code)
@@ -145,10 +151,12 @@ class HTTPClient:
                     retry_after = (getattr(response, "headers", None) or {}).get("Retry-After")
                     delay = float(retry_after) if retry_after and str(retry_after).isdigit() else float(2 ** attempt)
                     delay = min(delay, 10.0)
+                    _close_response(response)
                     time.sleep(delay)
                     attempt += 1
                     continue
                 if status in {408, 500, 502, 503, 504} and attempt < retries:
+                    _close_response(response)
                     attempt += 1
                     time.sleep(min(float(2 ** attempt), 8.0))
                     continue
@@ -163,7 +171,9 @@ class HTTPClient:
                 raise
             except requests.exceptions.Timeout as exc:
                 if attempt < retries:
+                    delay = min(float(2 ** attempt), 8.0)
                     attempt += 1
+                    time.sleep(delay)
                     continue
                 raise RetrievalError("The official exchange request timed out.") from exc
             except requests.exceptions.SSLError as exc:

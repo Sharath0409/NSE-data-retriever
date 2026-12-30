@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pandas as pd
-from services.data_normalizer import normalize_symbol
+from services.data_normalizer import normalize_symbol, safe_exchange_document_url
 from services.data_validator import validate_dataframe
 
 
@@ -9,13 +9,15 @@ def _clean_doc_url(value: object, bse_prefix: str = "") -> str:
     text = str(value or "").strip()
     if not text or text.endswith("/null") or text.lower() in {"null", "none", "-"}:
         return ""
-    if text.startswith("http://") or text.startswith("https://"):
-        return text
+    if text.startswith("http://"):
+        text = "https://" + text[len("http://"):]
+    if text.startswith("https://"):
+        return safe_exchange_document_url(text)
     if text.startswith("/"):
-        return f"https://www.bseindia.com{text}"
+        return safe_exchange_document_url(f"https://www.bseindia.com{text}")
     if bse_prefix:
-        return f"{bse_prefix}/{text}"
-    return text
+        return safe_exchange_document_url(f"{bse_prefix}/{text}")
+    return safe_exchange_document_url(text)
 
 
 def unavailable(category: str = "Company Announcements") -> pd.DataFrame:
